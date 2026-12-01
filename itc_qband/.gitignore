@@ -44,3 +44,5 @@ protocols/runs/
 /docs/PHASING_TRACK.md
 /docs/automation/OUTPUT_PANEL.md
 /docs/tr_epr/SCOPE_TABS_LIVE_PLAN.md
+# Insys library lock/data files of the local card
+libs/CAMBPEX_*.tmp
