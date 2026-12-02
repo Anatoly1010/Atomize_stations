@@ -14,24 +14,32 @@ AVERAGES = 10                 # on-board averages per displayed trace
 DECIMATION = 1                # 1, 2 or 4; ADC sample step = 0.4 ns * DECIMATION
 
 # ADC window = the DETECTION pulse (3.2 ns grid)
-DETECTION_START = '0 ns'
-ADC_WINDOW = '1600 ns'
+DETECTION_START = '480 ns'
+ADC_WINDOW = '832 ns'
 
 # DAC (AWG) pulses on CH0; each one gets its TRIGGER_AWG pulse automatically.
-# func: SINE, GAUSS, SINC, WURST, SECH/TANH; frequency 1-280 MHz; amplitude in %.
+# func: SINE, GAUSS, SINC, WURST, SECH/TANH; frequency -625 to 625 MHz; amplitude in %.
 DAC_PULSES = [
-    dict(func='SINE', frequency='50 MHz', length='96 ns', sigma='96 ns', start='160 ns', amplitude=50),
-    dict(func='GAUSS', frequency='100 MHz', length='160 ns', sigma='40 ns', start='640 ns', amplitude=80),
+    dict(func='SINE', frequency='50 MHz', length='960 ns', sigma='96 ns', start='160 ns', amplitude=50),
+    
 ]
+#dict(func='GAUSS', frequency='100 MHz', length='160 ns', sigma='40 ns', start='640 ns', amplitude=80),
+
 
 # TTL pulses; channels from PB_Insys_pulser_config.ini:
 # MW, AMP_ON, LNA_PROTECT, -X, +Y, AWG, LASER_1, SYNT2, LASER_2
 TTL_PULSES = [
     dict(channel='MW', start='1120 ns', length='32 ns'),
 ]
+
+# AWG frequency brought to 0 Hz by digitizer_demodulate before plotting
+DEMOD_FREQ = '-50 MHz'
+# the ADC sees DEMOD_FREQ at DEMOD_OFFSET + DEMOD_FREQ (MHz); 0 = demodulate at DEMOD_FREQ itself
+DEMOD_OFFSET = 625
 # ------------------------------------------------------------------------
 
 pb = insys.Insys_FPGA()
+pb.demod_offset_adc = DEMOD_OFFSET
 
 
 def stop(*args):
@@ -62,6 +70,7 @@ try:
         pb.pulser_update()
         data_i, data_q = pb.digitizer_get_curve(1, 1, live_mode=1)
         if data_i is not None:
+            data_i, data_q = pb.digitizer_demodulate(data_i, data_q, -float(DEMOD_FREQ.split()[0]))
             general.plot_1d('Insys sandbox', time_axis, (np.ravel(data_i), np.ravel(data_q)), xname='Time',
                             xscale='s', yname='ADC', yscale='mV', label='I / Q', text=text)
 finally:
