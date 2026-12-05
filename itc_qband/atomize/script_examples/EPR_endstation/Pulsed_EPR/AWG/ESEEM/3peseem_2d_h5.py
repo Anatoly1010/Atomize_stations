@@ -3,7 +3,7 @@ import signal
 import datetime
 import numpy as np
 import atomize.general_modules.general_functions as general
-import atomize.device_modules.Insys_FPGA as pb_pro
+import atomize.device_modules.Insys_FPGA_if as pb_pro
 import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
 import atomize.device_modules.Lakeshore_335 as ls
 import atomize.device_modules.BH_15 as bh
@@ -14,7 +14,7 @@ file_handler = openfile.Saver_Opener()
 ls335 = ls.Lakeshore_335()
 mw = mwBridge.Micran_X_band_MW_bridge_v2()
 bh15 = bh.BH_15()
-pb = pb_pro.Insys_FPGA()
+pb = pb_pro.Insys_FPGA_if()
 data = None
 file_data = 'None'
 readout_ready = False
@@ -101,12 +101,6 @@ general.wait(FIELD_WAIT)
 # Setting pulses
 ph = pb.digitizer_expand_phase_cycling('-1,1,-1', '(x)', '(x)', 'x')
 PHASES = len(ph['receiver'])
-pb.pulser_pulse(name = 'P0', channel = 'TRIGGER_AWG', start = f'{P0_START:.1f} ns',
-                length = PULSE_1_LENGTH)
-pb.pulser_pulse(name = 'P1', channel = 'TRIGGER_AWG', start = f'{P1_START:.1f} ns',
-                length = PULSE_2_LENGTH)
-pb.pulser_pulse(name = 'P2', channel = 'TRIGGER_AWG', start = f'{P2_START:.1f} ns',
-                length = PULSE_3_LENGTH, delta_start = f'{T_STEP} ns')
 pb.awg_pulse(name = 'A0', channel = 'CH0', func = SHAPE, frequency = FREQ, phase = 0,
              length = PULSE_1_LENGTH, sigma = PULSE_1_LENGTH, start = f'{P0_START:.1f} ns',
              phase_list = ph['pulses'][0], amplitude = AMPL_1)
@@ -115,7 +109,7 @@ pb.awg_pulse(name = 'A1', channel = 'CH0', func = SHAPE, frequency = FREQ, phase
              phase_list = ph['pulses'][1], amplitude = AMPL_2)
 pb.awg_pulse(name = 'A2', channel = 'CH0', func = SHAPE, frequency = FREQ, phase = 0,
              length = PULSE_3_LENGTH, sigma = PULSE_3_LENGTH, start = f'{P2_START:.1f} ns',
-             phase_list = ph['pulses'][2], amplitude = AMPL_3)
+             phase_list = ph['pulses'][2], amplitude = AMPL_3, delta_start = f'{T_STEP} ns')
 pb.pulser_pulse(name = 'D', channel = 'DETECTION', start = f'{DETECTION_START:.1f} ns',
                 length = PULSE_DETECTION_LENGTH, delta_start = f'{T_STEP} ns', phase_list = ph['receiver'])
 pb.pulser_repetition_rate(REP_RATE)
@@ -197,8 +191,8 @@ for k in general.scans(SCANS):
             pb.pulser_pulse_reset(reset_index = False)
             pb.awg_pulse_reset()
             shift = i2 * TAU_STEP
-            pb.pulser_redefine_start(name = 'P1', start = f'{P1_START + shift:.1f} ns')
-            pb.pulser_redefine_start(name = 'P2', start = f'{P2_START + shift:.1f} ns')
+            pb.awg_redefine_start(name = 'A1', start = f'{P1_START + shift:.1f} ns')
+            pb.awg_redefine_start(name = 'A2', start = f'{P2_START + shift:.1f} ns')
             pb.pulser_redefine_start(name = 'D', start = f'{DETECTION_START + 2 * shift:.1f} ns')
 
         # Test every delay pair, with full phase cycles only at each row's endpoints.

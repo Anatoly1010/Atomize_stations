@@ -3,7 +3,7 @@ import time
 import signal
 import numpy as np
 import atomize.general_modules.general_functions as general
-import atomize.device_modules.Insys_FPGA as pb_pro
+import atomize.device_modules.Insys_FPGA_if as pb_pro
 
 def cleanup(*args):
     pb.pulser_close()
@@ -12,7 +12,7 @@ def cleanup(*args):
 
 signal.signal(signal.SIGTERM, cleanup)
 
-pb = pb_pro.Insys_FPGA()
+pb = pb_pro.Insys_FPGA_if()
 
 POINTS = 40
 PHASES_AWG = 4
@@ -24,14 +24,11 @@ DEC_COEF = 1
 pb.digitizer_decimation(DEC_COEF)
 #pb.awg_amplitude('CH0', '100', 'CH1', '100')
 
-pb.pulser_pulse(name = 'P0', channel = 'TRIGGER_AWG' , start = '0 ns', length = '3.2 ns', length_increment='3.2 ns')
-pb.pulser_pulse(name = 'P1', channel = 'TRIGGER_AWG' , start = '35200 ns', length = '41.6 ns')
-pb.pulser_pulse(name = 'P2', channel = 'TRIGGER_AWG' , start = '35513.6 ns', length = '83.2 ns')
-pb.pulser_pulse(name = 'P3', channel = 'TRIGGER' , start = '35827.2 ns', length = str(DETECTION_WINDOW ) + ' ns')
+pb.pulser_pulse(name = 'P3', channel = 'DETECTION' , start = '35827.2 ns', length = str(DETECTION_WINDOW ) + ' ns', phase_list = ['+x', '-x', '+x', '-x'])
 
-pb.awg_pulse(name = 'P4', channel = 'CH0', func = 'SINE', frequency = '50 MHz', length = '3.2 ns', sigma = '3.2 ns', phase_list =  ['+x', '-x', '+x', '-x'], length_increment='3.2 ns')
-pb.awg_pulse(name = 'P5', channel = 'CH0', func = 'SINE', frequency = '50 MHz', length = '41.6 ns', sigma = '3.2 ns', phase_list =  ['+x', '-x', '+x', '-x'])
-pb.awg_pulse(name = 'P6', channel = 'CH0', func = 'SINE', frequency = '50 MHz', length = '83.2 ns', sigma = '41.6 ns', phase_list =  ['+x', '-x', '+x', '-x'])
+pb.awg_pulse(name = 'P4', channel = 'CH0', func = 'SINE', frequency = '50 MHz', length = '3.2 ns', sigma = '3.2 ns', start = '0 ns', phase_list =  ['+x', '-x', '+x', '-x'], length_increment='3.2 ns')
+pb.awg_pulse(name = 'P5', channel = 'CH0', func = 'SINE', frequency = '50 MHz', length = '41.6 ns', sigma = '3.2 ns', start = '35200 ns', phase_list =  ['+x', '-x', '+x', '-x'])
+pb.awg_pulse(name = 'P6', channel = 'CH0', func = 'SINE', frequency = '50 MHz', length = '83.2 ns', sigma = '41.6 ns', start = '35513.6 ns', phase_list =  ['+x', '-x', '+x', '-x'])
 
 data = np.zeros( ( 2, int( (DETECTION_WINDOW / 3.2) * 8 / DEC_COEF), int( POINTS ) ) )
 
@@ -52,7 +49,7 @@ for k in general.scans(SCANS):
             #pb.pulser_visualize()
             pb.pulser_update()
 
-            data[0], data[1] = pb.digitizer_get_curve( POINTS, PHASES_AWG, acq_cycle = ['+x', '-x', '+x', '-x'] )
+            data[0], data[1] = pb.digitizer_get_curve( POINTS, PHASES_AWG )
 
             general.plot_2d('2D', data, start_step = ( (0, 0.4 * DEC_COEF), (0, 102.4) ), xname = 'Time',\
                             xscale = 'ns', yname = 'Delay', yscale = 'ns', zname = 'Intensity', zscale = 'mV')

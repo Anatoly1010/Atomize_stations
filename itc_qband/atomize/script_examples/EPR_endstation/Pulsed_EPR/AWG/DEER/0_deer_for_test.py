@@ -4,7 +4,7 @@ import signal
 import datetime
 import numpy as np
 import atomize.general_modules.general_functions as general
-import atomize.device_modules.Insys_FPGA as pb_pro
+import atomize.device_modules.Insys_FPGA_if as pb_pro
 import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
 import atomize.device_modules.Lakeshore_335 as ls
 import atomize.device_modules.BH_15 as bh
@@ -14,7 +14,7 @@ import atomize.general_modules.csv_opener_saver as openfile
 file_handler = openfile.Saver_Opener()
 ls335 = ls.Lakeshore_335()
 mw = mwBridge.Micran_X_band_MW_bridge_v2()
-pb = pb_pro.Insys_FPGA()
+pb = pb_pro.Insys_FPGA_if()
 bh15 = bh.BH_15()
 
 def cleanup(*args):
@@ -69,14 +69,6 @@ bh15.magnet_field(FIELD)
 ###general.wait('4000 ms')
 
 # Setting pulses
-pb.pulser_pulse(name = 'P0', channel = 'TRIGGER_AWG', start = PULSE_1_START, 
-            length = PULSE_1_LENGTH)
-pb.pulser_pulse(name = 'P1', channel = 'TRIGGER_AWG', start = PULSE_2_START, 
-            length = PULSE_2_LENGTH)
-pb.pulser_pulse(name = 'P2', channel = 'TRIGGER_AWG', start = PULSE_PUMP_START, 
-            length = PULSE_PUMP_LENGTH, delta_start = str(STEP) + ' ns')
-pb.pulser_pulse(name = 'P3', channel = 'TRIGGER_AWG', start = PULSE_3_START, 
-            length = PULSE_3_LENGTH)
 
 #['+x', '+x', '+x', '+x', '-x', '-x', '-x', '-x']
 #['+x', '+x', '+x', '+x', '+x', '+x', '+x', '+x']
@@ -95,7 +87,7 @@ pb.awg_pulse(name = 'A1', channel = 'CH0', func = SHAPE, frequency = FREQ_OBSERV
 pb.awg_pulse(name = 'A2', channel = 'CH0', func = SHAPE, frequency = FREQ_PUMP, phase = 0, 
             length = PULSE_PUMP_LENGTH, sigma = PULSE_PUMP_LENGTH, start = PULSE_PUMP_START,
             phase_list = [
-            '+x', '+y'], amplitude = AMPL_PUMP)
+            '+x', '+y'], amplitude = AMPL_PUMP, delta_start = str(STEP) + ' ns')
 pb.awg_pulse(name = 'A3', channel = 'CH0', func = SHAPE, frequency = FREQ_OBSERVE, phase = 0, 
             length = PULSE_3_LENGTH, sigma = PULSE_3_LENGTH, start = PULSE_3_START, 
             phase_list = [

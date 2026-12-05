@@ -6,7 +6,7 @@ Repetition rate, decimation and the ADC window are fixed when the card opens, so
 import signal
 import numpy as np
 import atomize.general_modules.general_functions as general
-import atomize.device_modules.Insys_FPGA as insys
+import atomize.device_modules.Insys_FPGA_if as insys
 
 # ------------------------------- settings -------------------------------
 REP_RATE = '1000 Hz'
@@ -17,7 +17,7 @@ DECIMATION = 1                # 1, 2 or 4; ADC sample step = 0.4 ns * DECIMATION
 DETECTION_START = '480 ns'
 ADC_WINDOW = '832 ns'
 
-# DAC (AWG) pulses on CH0; each one gets its TRIGGER_AWG pulse automatically.
+# DAC (AWG) pulses on CH0; TRIGGER_AWG, AMP_ON and LNA_PROTECT follow them automatically (Insys_FPGA_if_config.ini).
 # func: SINE, GAUSS, SINC, WURST, SECH/TANH; frequency -625 to 625 MHz; amplitude in %.
 DAC_PULSES = [
     dict(func='SINE', frequency='50 MHz', length='960 ns', sigma='96 ns', start='160 ns', amplitude=50),
@@ -26,10 +26,9 @@ DAC_PULSES = [
 #dict(func='GAUSS', frequency='100 MHz', length='160 ns', sigma='40 ns', start='640 ns', amplitude=80),
 
 
-# TTL pulses; channels from PB_Insys_pulser_config.ini:
-# MW, AMP_ON, LNA_PROTECT, -X, +Y, AWG, LASER_1, SYNT2, LASER_2
+# free TTL pulses: LASER_1 and LASER_2 only
 TTL_PULSES = [
-    dict(channel='MW', start='1120 ns', length='32 ns'),
+    #dict(channel='LASER_1', start='0 ns', length='1000 ns'),
 ]
 
 # AWG frequency brought to 0 Hz by digitizer_demodulate before plotting
@@ -38,7 +37,7 @@ DEMOD_FREQ = '-50 MHz'
 DEMOD_OFFSET = 625
 # ------------------------------------------------------------------------
 
-pb = insys.Insys_FPGA()
+pb = insys.Insys_FPGA_if()
 pb.demod_offset_adc = DEMOD_OFFSET
 
 
@@ -51,10 +50,9 @@ signal.signal(signal.SIGTERM, stop)
 pb.digitizer_decimation(DECIMATION)
 pb.pulser_pulse(name='P0', channel='DETECTION', start=DETECTION_START, length=ADC_WINDOW, phase_list=['+x'])
 for k, p in enumerate(DAC_PULSES):
-    pb.awg_pulse(name=f'P{2 * k + 2}', channel='CH0', phase_list=['+x'], **p)
-    pb.pulser_pulse(name=f'P{2 * k + 3}', channel='TRIGGER_AWG', start=p['start'], length=p['length'])
+    pb.awg_pulse(name=f'P{k + 1}', channel='CH0', phase_list=['+x'], **p)
 for k, p in enumerate(TTL_PULSES):
-    pb.pulser_pulse(name=f'P{2 * len(DAC_PULSES) + 2 + k}', **p)
+    pb.pulser_pulse(name=f'L{k + 1}', **p)
 pb.pulser_repetition_rate(REP_RATE)
 pb.digitizer_processing_thread(0)
 

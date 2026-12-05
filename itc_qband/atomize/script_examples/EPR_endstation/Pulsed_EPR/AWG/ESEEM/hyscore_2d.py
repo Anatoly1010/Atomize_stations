@@ -4,7 +4,7 @@ import signal
 import datetime
 import numpy as np
 import atomize.general_modules.general_functions as general
-import atomize.device_modules.Insys_FPGA as pb_pro
+import atomize.device_modules.Insys_FPGA_if as pb_pro
 import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
 import atomize.device_modules.Lakeshore_335 as ls
 import atomize.device_modules.BH_15 as bh
@@ -14,7 +14,7 @@ import atomize.general_modules.csv_opener_saver as openfile
 file_handler = openfile.Saver_Opener()
 ls335 = ls.Lakeshore_335()
 mw = mwBridge.Micran_X_band_MW_bridge_v2()
-pb = pb_pro.Insys_FPGA()
+pb = pb_pro.Insys_FPGA_if()
 bh15 = bh.BH_15()
 
 def full_map():
@@ -107,15 +107,7 @@ PHASES = len(ph['receiver'])
 bh15.magnet_setup(FIELD, 1)
 bh15.magnet_field(FIELD)
 
-# Setting pulses (TRIGGER_AWG triggers carry the timing; AWG pulses carry the phase)
-pb.pulser_pulse(name = 'P0', channel = 'TRIGGER_AWG', start = f"{P0_START} ns",
-            length = PULSE_90_LENGTH)
-pb.pulser_pulse(name = 'P1', channel = 'TRIGGER_AWG', start = f"{P1_START} ns",
-            length = PULSE_90_LENGTH)
-pb.pulser_pulse(name = 'P2', channel = 'TRIGGER_AWG', start = f"{P2_START} ns",
-            length = PULSE_180_LENGTH)
-pb.pulser_pulse(name = 'P3', channel = 'TRIGGER_AWG', start = f"{P3_START} ns",
-            length = PULSE_90_LENGTH)
+# Setting pulses (TRIGGER_AWG, AMP_ON and LNA_PROTECT follow the DAC pulses)
 
 pb.awg_pulse(name = 'A0', channel = 'CH0', func = SHAPE, frequency = FREQ, phase = 0,
             length = PULSE_90_LENGTH, sigma = PULSE_90_LENGTH, start = f"{P0_START} ns",
@@ -207,10 +199,9 @@ for k in general.scans(SCANS):
         # absolute positions for this (t1, t2) point.
         # t1 moves the pi pulse, the last pi/2 and the detection;
         # t2 moves only the last pi/2 and the detection.
-        # pulser_redefine_start keeps the AWG companion pulses in sync and does
-        # NOT reset the indirect-point counter (unlike pulser_pulse_reset).
-        pb.pulser_redefine_start( name = 'P2', start = f"{P2_START + i1 * STEP} ns" )
-        pb.pulser_redefine_start( name = 'P3', start = f"{P3_START + (i1 + i2) * STEP} ns" )
+        # redefine_start does not reset the indirect-point counter (unlike pulser_pulse_reset)
+        pb.awg_redefine_start( name = 'A2', start = f"{P2_START + i1 * STEP} ns" )
+        pb.awg_redefine_start( name = 'A3', start = f"{P3_START + (i1 + i2) * STEP} ns" )
         pb.pulser_redefine_start( name = 'P4', start = f"{DETECTION_START + (i1 + i2) * STEP} ns" )
 
         # test mode checks the full phase cycle at the first and last point only

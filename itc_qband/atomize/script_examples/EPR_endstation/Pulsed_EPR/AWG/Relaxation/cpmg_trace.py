@@ -4,7 +4,7 @@ import signal
 import datetime
 import numpy as np
 import atomize.general_modules.general_functions as general
-import atomize.device_modules.Insys_FPGA as pb_pro
+import atomize.device_modules.Insys_FPGA_if as pb_pro
 import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
 import atomize.device_modules.Lakeshore_335 as ls
 import atomize.device_modules.BH_15 as bh
@@ -14,7 +14,7 @@ import atomize.general_modules.csv_opener_saver as openfile
 file_handler = openfile.Saver_Opener()
 ls335 = ls.Lakeshore_335()
 mw = mwBridge.Micran_X_band_MW_bridge_v2()
-pb = pb_pro.Insys_FPGA()
+pb = pb_pro.Insys_FPGA_if()
 bh15 = bh.BH_15()
 
 def cleanup(*args):
@@ -108,10 +108,8 @@ PHASES = len(ph['receiver'])
 bh15.magnet_setup(FIELD, 1)
 bh15.magnet_field(FIELD)
 
-# Setting pulses (TRIGGER_AWG triggers carry the timing; AWG pulses carry the phase)
+# Setting pulses (TRIGGER_AWG, AMP_ON and LNA_PROTECT follow the DAC pulses)
 # pi/2 excitation
-pb.pulser_pulse(name = 'P0', channel = 'TRIGGER_AWG', start = f"{P90_START} ns",
-            length = PULSE_90_LENGTH)
 pb.awg_pulse(name = 'A0', channel = 'CH0', func = SHAPE, frequency = FREQ, phase = 0,
             length = PULSE_90_LENGTH, sigma = PULSE_90_LENGTH, start = f"{P90_START} ns",
             phase_list = ph['pulses'][0], amplitude = AMPL_90)
@@ -119,8 +117,6 @@ pb.awg_pulse(name = 'A0', channel = 'CH0', func = SHAPE, frequency = FREQ, phase
 # NPI refocusing pi pulses at (2n-1)*tau, n = 1 .. NPI
 for n in range(1, NPI + 1):
     pos = (2 * n - 1) * TAU
-    pb.pulser_pulse(name = f'P{n}', channel = 'TRIGGER_AWG', start = f"{pos} ns",
-                length = PULSE_180_LENGTH)
     pb.awg_pulse(name = f'A{n}', channel = 'CH0', func = SHAPE, frequency = FREQ, phase = 0,
                 length = PULSE_180_LENGTH, sigma = PULSE_180_LENGTH, start = f"{pos} ns",
                 phase_list = ph['pulses'][n], amplitude = AMPL_180)
