@@ -41,8 +41,13 @@ pb = insys.Insys_FPGA_if()
 pb.demod_offset_adc = DEMOD_OFFSET
 
 
+stop_requested = False
+
+
 def stop(*args):
-    raise SystemExit(0)
+    # only a flag: an exception could cut pulser_open() / pulser_close() short and lock the card
+    global stop_requested
+    stop_requested = True
 
 
 signal.signal(signal.SIGTERM, stop)
@@ -56,14 +61,16 @@ for k, p in enumerate(TTL_PULSES):
 pb.pulser_repetition_rate(REP_RATE)
 pb.digitizer_processing_thread(0)
 
-pb.pulser_open()
 try:
+    pb.pulser_open()
     pb.digitizer_number_of_averages(AVERAGES)
     general.message(pb.pulser_pulse_list())
     general.message(pb.awg_pulse_list())
     time_axis = np.arange(pb.digitizer_window_points()) * 0.4e-9 * DECIMATION
     text = f'{REP_RATE}, {AVERAGES} averages, window {ADC_WINDOW}'
     for j in general.to_infinity():
+        if stop_requested:
+            break
         pb.awg_next_phase()
         pb.pulser_update()
         data_i, data_q = pb.digitizer_get_curve(1, 1, live_mode=1)
