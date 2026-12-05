@@ -4472,25 +4472,6 @@ class Worker():
         # GUI rows (P2..P9) whose AWG pulses use SYNT2; set by the MainWindow before launch
         self.synt2_rows = []
 
-    def _synt2_pulses(self, synt, laser_flag, trigger_pulses, awg_params, script_test):
-        """
-        TRIGGER_AWG names of the SYNT2 rows for pb.pulser_default_synt(); GUI
-        row k is trigger P{2*(k-2-laser_flag)+3}. The pre-flight rejects an
-        empty selection and rows that are not active AWG pulses.
-        """
-        if synt != 2:
-            return []
-        rows = list(self.synt2_rows)
-        if script_test:
-            if not rows:
-                raise ValueError('MW Source 2: select at least one SYNT2 pulse in the Source / Laser tab')
-            for k in rows:
-                i = k - 2 - laser_flag
-                if not ( 0 <= i < len(trigger_pulses) ) or int(float(trigger_pulses[i][1].split(' ')[0])) == 0 \
-                        or awg_params[i][0] == 'BLANK':
-                    raise ValueError(f'SYNT2 pulse P{k} is not an active AWG pulse')
-        return [f'P{2*(k-2-laser_flag)+3}' for k in rows]
-
     @staticmethod
     def _echo_peak(trace, width, win_adc):
         """Echo centre in points: smoothed-envelope maximum refined by the half-maximum centroid; None without signal."""
@@ -4507,6 +4488,17 @@ class Worker():
                 centre = int(round(lo + np.sum(np.arange(width) * part) / part.sum()))
         return centre
 
+    @staticmethod
+    def _redefine_delta_start(pb, names, delta_starts):
+        """pulser_redefine_delta_start for DETECTION / LASER pulses, awg_redefine_delta_start for DAC pulses."""
+        dac = { p['name'] for p in pb.pulse_array_awg }
+        pul = [ (n, d) for n, d in zip(names, delta_starts) if n not in dac ]
+        awg = [ (n, d) for n, d in zip(names, delta_starts) if n in dac ]
+        if pul:
+            pb.pulser_redefine_delta_start(name = [n for n, _ in pul], delta_start = [d for _, d in pul])
+        if awg:
+            pb.awg_redefine_delta_start(name = [n for n, _ in awg], delta_start = [d for _, d in awg])
+
     def _cpmg_gate(self, cpmg, length):
         """DETECTION length stretched over the CPMG echo train: L + 2*N*tau on the 3.2 ns tick."""
         if cpmg is None:
@@ -4521,8 +4513,8 @@ class Worker():
         """
         Define the CPMG refocusing pulses after the base pulses: pulse k (1..N) is centred at
         Ec + (2k-1)*tau (the first start snapped up to the AWG grid, then spaced by 2*tau), with
-        the parent's AWG parameters and trigger length. Names continue the base P{2i+2}/P{2i+3}
-        scheme past the last GUI row, so they never collide. Returns the setup calls for the
+        the parent's AWG parameters; they move with the DETECTION pulse (same delta_start). Names
+        continue the base P{2i+2} scheme past the last GUI row, so they never collide. Returns the setup calls for the
         live-edit replay.
         """
         if cpmg is None:
@@ -4533,7 +4525,7 @@ class Worker():
             raise ValueError(f"CPMG: parent pulse P{cpmg['parent']} is not an active AWG pulse")
         if len(cpmg['phases']) != cpmg['n']:
             raise ValueError('CPMG: the phase cycle does not match the number of pulses')
-        ap, tp = awg_params[i], trigger_pulses[i]
+        ap = awg_params[i]
         is_complex = ap[0] in ['WURST', 'SECH/TANH']
         first = self.round_to_closest(cpmg['ec'] + cpmg['tau'] - float(ap[3].split(' ')[0]) / 2, self.awg_grid_cur)
         calls = []
@@ -4553,13 +4545,10 @@ class Worker():
             }
             if is_complex:
                 awg_kwargs.update({'n': n_wurst, 'b': b_sech})
-            trg_kwargs = {'name': f'P{2*idx + 3}', 'channel': 'TRIGGER_AWG', 'start': start, 'length': tp[1]}
             if delta_start is not None:
-                trg_kwargs['delta_start'] = delta_start
+                awg_kwargs['delta_start'] = delta_start
             pb.awg_pulse(**awg_kwargs)
-            pb.pulser_pulse(**trg_kwargs)
-            calls += [{'kind': 'awg', 'kwargs': dict(awg_kwargs)},
-                      {'kind': 'pulser', 'kwargs': dict(trg_kwargs)}]
+            calls.append({'kind': 'awg', 'kwargs': dict(awg_kwargs)})
         return calls
 
     @staticmethod
@@ -4779,12 +4768,12 @@ class Worker():
             # Route this scan's plot_1d / plot_2d through the non-blocking
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
-            import atomize.device_modules.Insys_FPGA as pb_pro
+            import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.math_modules.fft as fft_module
             import atomize.device_modules.BH_15 as itc
             import atomize.main.local_config as lconf
 
-            pb = pb_pro.Insys_FPGA()
+            pb = pb_pro.Insys_FPGA_if()
             if live_rates is not None:
                 if not live_rates or not all(np.isfinite(rate) and 10 <= rate <= 100000 for rate in live_rates):
                     raise ValueError('Live repetition rates must be within 10–100000 Hz')
@@ -4874,17 +4863,6 @@ class Worker():
                     pb.awg_pulse(**awg_kwargs)
                     pulser_setup_calls.append({'kind': 'awg', 'kwargs': dict(awg_kwargs)})
 
-                    if ap[0] != 'BLANK':
-                        pb.pulser_pulse(
-                            name=f'P{2*i + 3}',
-                            channel='TRIGGER_AWG',
-                            start=tp[0],
-                            length=tp[1]
-                        )
-                        pulser_setup_calls.append({'kind': 'pulser', 'kwargs': {
-                            'name': f'P{2*i + 3}', 'channel': 'TRIGGER_AWG',
-                            'start': tp[0], 'length': tp[1]}})
-
             pulser_setup_calls += self._cpmg_pulses(pb, cpmg, laser_flag, trigger_pulses, awg_params, n_wurst, b_sech)
 
             if laser_flag >= 1 and laser_num == 1:
@@ -4893,8 +4871,6 @@ class Worker():
                 pb.pulser_repetition_rate( str(rep_rate) + ' Hz' )
 
 
-            synt2_names = self._synt2_pulses(combo_synt, laser_flag, trigger_pulses, awg_params, script_test)
-            pb.pulser_default_synt(combo_synt, *synt2_names)
 
 
             POINTS = 1
@@ -5105,7 +5081,6 @@ class Worker():
                         for entry in snap['pulses']:
                             k, amp, freq, a_delta, t_delta, typ, sigma = entry
                             delta_by_name[f'P{2*(k-2-laser_flag)+2}'] = a_delta
-                            delta_by_name[f'P{2*(k-2-laser_flag)+3}'] = t_delta
 
                         reject = None
                         saved_argv = sys.argv
@@ -5113,7 +5088,7 @@ class Worker():
                         try:
                             sys.argv = ['', 'test']
                             general.test_flag = 'test'
-                            pbt = pb_pro.Insys_FPGA()
+                            pbt = pb_pro.Insys_FPGA_if()
                             pbt.awg_time_resolution(f'{self.awg_grid_cur} ns')
                             for c in pulser_setup_calls:
                                 kw = dict(c['kwargs'])
@@ -5126,7 +5101,6 @@ class Worker():
                                 else:
                                     pbt.pulser_pulse(**kw)
                             pbt.pulser_repetition_rate( str(rep_rate) + ' Hz' )
-                            pbt.pulser_default_synt(combo_synt, *synt2_names)
                             pbt.pulser_update()
                         except AssertionError as ae:
                             reject = str(ae) or 'pulses overlap after the edit'
@@ -5168,12 +5142,9 @@ class Worker():
 
                             for entry in snap['pulses']:
                                 k, amp, freq, a_delta, t_delta, typ, sigma = entry
-                                # Name scheme mirrors dig_on setup: AWG pulses are
-                                # packed from rect{2+laser_flag}.. (after P1 detection
-                                # and the L1/L2 laser rows); each active pulse is a
-                                # waveform P{2i+2} plus its trigger P{2i+3}.
+                                # DAC pulse P{2i+2}; its TRIGGER_AWG pulse has the same name
                                 awg_name = f'P{2*(k-2-laser_flag)+2}'
-                                trg_name = f'P{2*(k-2-laser_flag)+3}'
+                                trg_name = awg_name
 
                                 ap = awg_live.get(awg_name)
                                 if ap is not None:
@@ -5205,7 +5176,7 @@ class Worker():
 
                                 tp = pul_live.get(trg_name)
                                 if tp is not None and trg_name in _orig_pul_start:
-                                    new_trg = _shift_start(_orig_pul_start[trg_name], t_delta)
+                                    new_trg = _shift_start(_orig_pul_start[trg_name], a_delta)
                                     tp['start'] = new_trg
                                     if trg_name in pul_init:
                                         pul_init[trg_name]['start'] = new_trg
@@ -5224,7 +5195,7 @@ class Worker():
                                 awg_pair = trg_name + 'AWG'
                                 pp = pul_live.get(awg_pair)
                                 if pp is not None and awg_pair in _orig_pul_start:
-                                    new_pair = _shift_start(_orig_pul_start[awg_pair], t_delta)
+                                    new_pair = _shift_start(_orig_pul_start[awg_pair], a_delta)
                                     pp['start'] = new_pair
                                     if awg_pair in pul_init:
                                         pul_init[awg_pair]['start'] = new_pair
@@ -5546,14 +5517,14 @@ class Worker():
             # Route this scan's plot_1d / plot_2d through the non-blocking
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
-            import atomize.device_modules.Insys_FPGA as pb_pro
+            import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.BH_15 as bh
             import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
-            pb = pb_pro.Insys_FPGA()
+            pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
             bh15 = bh.BH_15()
             ls335 = ls.Lakeshore_335()
@@ -5683,17 +5654,7 @@ class Worker():
                     if is_complex:
                         awg_kwargs.update({'n': n_wurst, 'b': b_sech_cur})
 
-                    pb.awg_pulse(**awg_kwargs)
-
-                    if ap[0] != 'BLANK':
-                        pb.pulser_pulse(
-                            name=f'P{2*i + 3}',
-                            channel='TRIGGER_AWG',
-                            start=tp[0],
-                            length=tp[1],
-                            delta_start=tp[2],
-                            length_increment=tp[3]
-                        )
+                    pb.awg_pulse(**awg_kwargs, delta_start=tp[2])
 
             self._cpmg_pulses(pb, cpmg, laser_flag, trigger_pulses, awg_params, n_wurst, b_sech_cur, rect1[4])
 
@@ -5703,7 +5664,6 @@ class Worker():
                 pb.pulser_repetition_rate( REP_RATE )
 
 
-            pb.pulser_default_synt(synt, *self._synt2_pulses(synt, laser_flag, trigger_pulses, awg_params, script_test))
 
             pb.digitizer_decimation(DEC_COEF)
             points_window = pb.digitizer_window_points()
@@ -5843,11 +5803,9 @@ class Worker():
                                         data_y[rng[0]:rng[1]] = dy
 
                         pb.pulser_shift()
+                        pb.awg_shift()
                         if increment == 1:
                             pb.awg_increment()
-                        else:
-                            #pb.awg_pulse_reset()
-                            pb.awg_shift()
 
                         pb.pulser_increment()
 
@@ -6101,11 +6059,8 @@ class Worker():
         the cycle boundaries (M_c = mean over cycles 0..c, so the individual
         cycle_c = (c+1)*M_c - c*M_{c-1}) and written to its own file.
 
-        NOTE: the tau shift is applied on the pulser side only
-        (pulser_redefine_delta_start + named pulser_shift). The AWG pulses follow
-        their TRIGGER_AWG pulser pulses in time, exactly as in the normal scan.
-        The exact behaviour for TRIGGER_AWG pulse pairs should be verified on
-        hardware (see pulser_redefine_delta_start in Insys_FPGA.py).
+        The tau shift moves DETECTION / LASER with pulser_shift and the DAC pulses
+        (with their TRIGGER_AWG and AMP_ON) with awg_shift.
         """
 
         import traceback
@@ -6123,14 +6078,14 @@ class Worker():
             # Route this scan's plot_1d / plot_2d through the non-blocking
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
-            import atomize.device_modules.Insys_FPGA as pb_pro
+            import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.BH_15 as bh
             import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
-            pb = pb_pro.Insys_FPGA()
+            pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
             bh15 = bh.BH_15()
             ls335 = ls.Lakeshore_335()
@@ -6205,14 +6160,7 @@ class Worker():
             bh15.magnet_field( field )
             general.wait('2000 ms')
 
-            # ESEEM tau-shift bookkeeping. For every pulser pulse we record its
-            # logical name, its normal Inc1 delta_start (to restore) and its
-            # Start Increment 2. During a cycle's offset the non-ESEEM pulses are
-            # temporarily zeroed so a single (unnamed) pulser_shift moves only the
-            # ESEEM pulses; the paired AWG entries follow their trigger pulse
-            # automatically (a TRIGGER_AWG pulse and its 'P#AWG' partner share a
-            # name and delta_start — see pulser_redefine_delta_start / pulser_shift
-            # in Insys_FPGA.py).
+            # ESEEM tau shift: per pulse its name, Inc1 delta_start (restored after the offset) and Inc2
             eseem_all_names = []
             eseem_all_inc1 = []
             eseem_all_inc2 = []
@@ -6281,22 +6229,13 @@ class Worker():
                     if is_complex:
                         awg_kwargs.update({'n': n_wurst, 'b': b_sech_cur})
 
-                    pb.awg_pulse(**awg_kwargs)
+                    pb.awg_pulse(**awg_kwargs, delta_start=tp[2])
 
                     if ap[0] != 'BLANK':
-                        pb.pulser_pulse(
-                            name=f'P{2*i + 3}',
-                            channel='TRIGGER_AWG',
-                            start=tp[0],
-                            length=tp[1],
-                            delta_start=tp[2],
-                            length_increment=tp[3]
-                        )
-                        _eseem_add(f'P{2*i + 3}', i + 1 + laser_flag, tp[2])
+                        _eseem_add(f'P{2*i + 2}', i + 1 + laser_flag, tp[2])
 
             for c in self._cpmg_pulses(pb, cpmg, laser_flag, trigger_pulses, awg_params, n_wurst, b_sech_cur, rect1[4]):
-                if c['kind'] == 'pulser':
-                    _eseem_add(c['kwargs']['name'], 0, rect1[4])
+                _eseem_add(c['kwargs']['name'], 0, rect1[4])
 
             if laser_flag >= 1 and laser_num == 1:
                 pb.pulser_repetition_rate( '9.9 Hz' )
@@ -6304,7 +6243,6 @@ class Worker():
                 pb.pulser_repetition_rate( REP_RATE )
 
 
-            pb.pulser_default_synt(synt, *self._synt2_pulses(synt, laser_flag, trigger_pulses, awg_params, script_test))
 
             pb.digitizer_decimation(DEC_COEF)
             points_window = pb.digitizer_window_points()
@@ -6382,10 +6320,11 @@ class Worker():
                     # (set to Inc2), shift `cycle` times so only they move, then
                     # restore all Inc1 values so the point loop sweeps normally.
                     if cycle > 0 and has_eseem:
-                        pb.pulser_redefine_delta_start(name = eseem_all_names, delta_start = eseem_all_inc2)
+                        self._redefine_delta_start(pb, eseem_all_names, eseem_all_inc2)
                         for _ in range(cycle):
                             pb.pulser_shift()
-                        pb.pulser_redefine_delta_start(name = eseem_all_names, delta_start = eseem_all_inc1)
+                            pb.awg_shift()
+                        self._redefine_delta_start(pb, eseem_all_names, eseem_all_inc1)
 
                     for j in range(POINTS):
                         for i in range(PHASES):
@@ -6463,10 +6402,9 @@ class Worker():
                                         data_y[rng[0]:rng[1]] = dy
 
                         pb.pulser_shift()
+                        pb.awg_shift()
                         if increment == 1:
                             pb.awg_increment()
-                        else:
-                            pb.awg_shift()
 
                         pb.pulser_increment()
 
@@ -6772,14 +6710,14 @@ class Worker():
             # Route this scan's plot_1d / plot_2d through the non-blocking
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
-            import atomize.device_modules.Insys_FPGA as pb_pro
+            import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.BH_15 as bh
             import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
-            pb = pb_pro.Insys_FPGA()
+            pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
             bh15 = bh.BH_15()
             ls335 = ls.Lakeshore_335()
@@ -6870,17 +6808,7 @@ class Worker():
                     if is_complex:
                         awg_kwargs.update({'n': n_wurst, 'b': b_sech_cur})
 
-                    pb.awg_pulse(**awg_kwargs)
-
-                    if ap[0] != 'BLANK':
-                        pb.pulser_pulse(
-                            name=f'P{2*i + 3}',
-                            channel='TRIGGER_AWG',
-                            start=tp[0],
-                            length=tp[1],
-                            delta_start=tp[2],
-                            length_increment=tp[3]
-                        )
+                    pb.awg_pulse(**awg_kwargs, delta_start=tp[2])
 
             if laser_flag >= 1 and laser_num == 1:
                 pb.pulser_repetition_rate( '9.9 Hz' )
@@ -6888,7 +6816,6 @@ class Worker():
                 pb.pulser_repetition_rate( REP_RATE )
 
 
-            pb.pulser_default_synt(synt, *self._synt2_pulses(synt, laser_flag, trigger_pulses, awg_params, script_test))
 
             pb.digitizer_decimation(DEC_COEF)
             points_window = pb.digitizer_window_points()
@@ -7236,7 +7163,7 @@ class Worker():
             # Route this scan's plot_1d / plot_2d through the non-blocking
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
-            import atomize.device_modules.Insys_FPGA as pb_pro
+            import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.BH_15 as bh
             import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
@@ -7255,7 +7182,7 @@ class Worker():
             x_axis = original_time[:-1]
 
             file_handler = openfile.Saver_Opener()
-            pb = pb_pro.Insys_FPGA()
+            pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
             bh15 = bh.BH_15()
             ls335 = ls.Lakeshore_335()
@@ -7403,17 +7330,10 @@ class Worker():
                     if is_complex:
                         awg_kwargs.update({'n': n_wurst, 'b': b_sech_cur})
 
-                    pb.awg_pulse(**awg_kwargs)
-
                     if ap[0] != 'BLANK':
-                        name_list.append(f'P{2*i + 3}')
-                        pb.pulser_pulse(
-                            name=f'P{2*i + 3}',
-                            channel='TRIGGER_AWG',
-                            start=tp[0],
-                            length=tp[1],
-                            delta_start=f"{self.round_to_closest( nonlinear_diff[0] * rel_shift[rs_idx], self.awg_grid_cur )} ns"
-                        )
+                        name_list.append(f'P{2*i + 2}')
+                        awg_kwargs['delta_start'] = f"{self.round_to_closest( nonlinear_diff[0] * rel_shift[rs_idx], self.awg_grid_cur )} ns"
+                    pb.awg_pulse(**awg_kwargs)
                     rs_idx += 1
 
             if laser_flag >= 1 and laser_num == 1:
@@ -7422,7 +7342,6 @@ class Worker():
                 pb.pulser_repetition_rate( REP_RATE )
 
 
-            pb.pulser_default_synt(synt, *self._synt2_pulses(synt, laser_flag, trigger_pulses, awg_params, script_test))
 
             pb.digitizer_decimation(DEC_COEF)
             points_window = pb.digitizer_window_points()
@@ -7523,7 +7442,7 @@ class Worker():
                             new_delta_start = nonlinear_diff[j]
 
                             delta_starts = [f"{self.round_to_closest(x * new_delta_start, 3.2 if nm == 'L1' else self.awg_grid_cur)} ns" for nm, x in zip(name_list, rel_shift)]
-                            pb.pulser_redefine_delta_start(name = name_list, delta_start = delta_starts )
+                            self._redefine_delta_start(pb, name_list, delta_starts)
 
                         pb.pulser_shift()
                         #pb.awg_pulse_reset()
@@ -7749,14 +7668,14 @@ class Worker():
             # Route this scan's plot_1d / plot_2d through the non-blocking
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
-            import atomize.device_modules.Insys_FPGA as pb_pro
+            import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.BH_15 as bh
             import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
-            pb = pb_pro.Insys_FPGA()
+            pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
             bh15 = bh.BH_15()
             ls335 = ls.Lakeshore_335()
@@ -7923,16 +7842,6 @@ class Worker():
 
                     pb.awg_pulse(**awg_kwargs)
 
-                    if ap[0] != 'BLANK':
-                        pb.pulser_pulse(
-                            name=f'P{2*i + 3}',
-                            channel='TRIGGER_AWG',
-                            start=tp[0],
-                            length=tp[1],
-                            delta_start='0.0 ns',
-                            length_increment=tp[3]
-                        )
-
             if laser_flag >= 1 and laser_num == 1:
                 pb.pulser_repetition_rate( '9.9 Hz' )
             else:
@@ -7954,7 +7863,6 @@ class Worker():
                 if not script_test:
                     conn.send( ('Message', 'No pulse is indicated for amplitude increment; the time axis corresponds to the number of points in the experiment') )
 
-            pb.pulser_default_synt(synt, *self._synt2_pulses(synt, laser_flag, trigger_pulses, awg_params, script_test))
 
             pb.digitizer_decimation(DEC_COEF)
             points_window = pb.digitizer_window_points()
