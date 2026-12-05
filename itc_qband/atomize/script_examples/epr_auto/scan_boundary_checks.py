@@ -157,7 +157,7 @@ def executor_checks():
                   ('Open', ''), ('', 'Experiment check finished')]
         conn.poll.return_value = True
         conn.recv.side_effect = frames
-        wa = SimpleNamespace(exp_args=lambda: (), scan_data_flag=1, scan_data_wait=1)
+        wa = SimpleNamespace(exp_args=lambda: (), cpmg_tail=lambda: (), scan_data_flag=1, scan_data_wait=1)
         with patch.object(executor, 'Worker', return_value=worker), \
                 patch.object(executor, 'Pipe', return_value=(conn, Mock())), \
                 patch.object(executor, 'Process', return_value=process), \
@@ -171,7 +171,7 @@ def executor_checks():
         conn.poll.return_value = True
         conn.recv.side_effect = [('Status', 5), ('ScanData', (1, np.ones(4), np.zeros(4))),
                                  ('', 'Experiment check finished')]
-        wa = SimpleNamespace(exp_log_args=lambda: (), exp_field_args=lambda: (),
+        wa = SimpleNamespace(exp_log_args=lambda: (), exp_field_args=lambda: (), cpmg_tail=lambda: (),
                              scan_data_flag=1, scan_data_wait=1)
         with patch.object(executor, 'Worker', return_value=worker), \
                 patch.object(executor, 'Pipe', return_value=(conn, Mock())), \

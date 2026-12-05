@@ -102,6 +102,7 @@ def main():
     assert actual == expected, (actual, expected)
 
     preset.slots[1].typ = 'LASER'
+    preset.slots[1].length = 1000.0
     preset.laser = 'Nd:YaG'
     laser_wa = snapshot.build_worker_args(preset, 'Nd:YAG timing check',
                                           points=5, scans=1,

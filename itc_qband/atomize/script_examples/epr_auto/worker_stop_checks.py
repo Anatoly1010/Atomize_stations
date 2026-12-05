@@ -50,7 +50,7 @@ print('PASS: graceful drain preserves the save handshake')
 
 process, conn = process_stub(), Mock()
 conn.poll.side_effect = KeyboardInterrupt
-args = SimpleNamespace(build=lambda: ())
+args = SimpleNamespace(build=lambda: (), cpmg_tail=lambda: ())
 with patch.dict(executor.SWEEP_METHOD, {'dummy': ('exp', 'build')}), \
         patch.object(executor, 'Worker'), patch.object(executor, '_hand_attrs'), \
         patch.object(executor, 'Pipe', return_value=(conn, Mock())), \
