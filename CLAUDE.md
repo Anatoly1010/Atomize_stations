@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-`Atomize_stations` holds one folder per spectrometer station (`itc/`, `itc2/`, `itc_qband/`, see `README.md`). Each folder is installed on top of the core, plain [Atomize](https://github.com/Anatoly1010/Atomize) (sibling repo `../Atomize`), and holds only that station's own files. Each station folder has its own `CLAUDE.md`; read it before working there.
+`Atomize_stations` holds one folder per spectrometer station (`itc/`, `itc2/`, `itc_qband/`, `itc_qband2/`, see `README.md`). Each folder is installed on top of the core, plain [Atomize](https://github.com/Anatoly1010/Atomize) (sibling repo `../Atomize`), and holds only that station's own files. Each station folder has its own `CLAUDE.md`; read it before working there.
 
 This pair, `Atomize` + `Atomize_stations`, replaces the old forks (`Atomize_ITC`, `Atomize_NIOCH`, `Atomize_NIOCH_Q`, `Atomize_Cryomech`). Work happens here and in the core, not in the forks.
 
