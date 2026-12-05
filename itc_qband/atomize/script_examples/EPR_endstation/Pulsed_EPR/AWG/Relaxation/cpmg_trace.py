@@ -17,13 +17,18 @@ mw = mwBridge.Micran_X_band_MW_bridge_v2()
 pb = pb_pro.Insys_FPGA_if()
 bh15 = bh.BH_15()
 
-def cleanup(*args):
-    data[0], data[1] = pb.digitizer_at_exit()
-    pb.pulser_close()
-    file_handler.save_data(file_data, data[:, :, 0], header = header, mode = 'w')
-    sys.exit(0)
+readout_ready = False
 
-signal.signal(signal.SIGTERM, cleanup)
+stop_requested = False
+
+
+def stop(*args):
+    # only a flag: the loops check it, so opening, closing and saving are never cut short
+    global stop_requested
+    stop_requested = True
+
+
+signal.signal(signal.SIGTERM, stop)
 
 ### Experimental parameters
 # CPMG (Carr-Purcell-Meiboom-Gill), AWG, SINGLE-SEQUENCE / FULL-TRACE version.
@@ -205,14 +210,19 @@ file_data = file_handler.create_file_dialog()
 
 # Data acquisition: one sequence, phase-cycled and averaged. No integration.
 for k in general.scans(SCANS):
+    if stop_requested:
+        break
 
     # phase cycle
     for i in range(PHASES):
+        if stop_requested:
+            break
 
         pb.awg_next_phase()
         pb.pulser_update()
 
         a, b, rng = pb.digitizer_get_curve( POINTS, PHASES, current_scan = k, total_scan = SCANS, partial = True )
+        readout_ready = True
 
         if a is not None:
             i0, i1 = rng
@@ -241,7 +251,8 @@ for k in general.scans(SCANS):
     pb.pulser_pulse_reset()
     pb.awg_pulse_reset()
 
-data[0], data[1] = pb.digitizer_at_exit()
+if readout_ready:
+    data[0], data[1] = pb.digitizer_at_exit()
 pb.pulser_close()
 
 # Save the raw, un-integrated echo-train transient (I, Q) over the whole window

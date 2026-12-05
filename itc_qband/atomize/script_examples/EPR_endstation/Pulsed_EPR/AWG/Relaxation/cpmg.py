@@ -17,13 +17,16 @@ mw = mwBridge.Micran_X_band_MW_bridge_v2()
 pb = pb_pro.Insys_FPGA_if()
 bh15 = bh.BH_15()
 
-def cleanup(*args):
-    pb.pulser_close()
-    # save whatever of the decay curve has been acquired so far
-    file_handler.save_data(file_data, echo, header = header, mode = 'w')
-    sys.exit(0)
+stop_requested = False
 
-signal.signal(signal.SIGTERM, cleanup)
+
+def stop(*args):
+    # only a flag: the loops check it, so opening, closing and saving are never cut short
+    global stop_requested
+    stop_requested = True
+
+
+signal.signal(signal.SIGTERM, stop)
 
 ### Experimental parameters
 # CPMG (Carr-Purcell-Meiboom-Gill), AWG version, universal in the number of pi pulses:
@@ -185,8 +188,12 @@ file_data = file_handler.create_file_dialog()
 
 # Data acquisition
 for k in general.scans(SCANS):
+    if stop_requested:
+        break
 
     for idx in range(POINTS):
+        if stop_requested:
+            break
 
         # move the detection window onto echo idx (echo idx+1 at 2*tau*(idx+1)).
         # pulser_redefine_start does NOT reset the indirect-point counter (unlike
@@ -195,6 +202,8 @@ for k in general.scans(SCANS):
 
         # phase cycle
         for i in range(PHASES):
+            if stop_requested:
+                break
 
             pb.awg_next_phase()
             pb.pulser_update()

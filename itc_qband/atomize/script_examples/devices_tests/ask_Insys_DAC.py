@@ -5,12 +5,16 @@ import numpy as np
 import atomize.general_modules.general_functions as general
 import atomize.device_modules.Insys_FPGA_if as pb_pro
 
-def cleanup(*args):
-    pb.pulser_close()
-    #file_handler.save_data(file_data, np.c_[x_axis, data_x, data_y], header = header, mode = 'w')
-    sys.exit(0)
+stop_requested = False
 
-signal.signal(signal.SIGTERM, cleanup)
+
+def stop(*args):
+    # only a flag: the loops check it, so opening, closing and saving are never cut short
+    global stop_requested
+    stop_requested = True
+
+
+signal.signal(signal.SIGTERM, stop)
 
 pb = pb_pro.Insys_FPGA_if()
 
@@ -40,10 +44,16 @@ pb.pulser_open()
 pb.digitizer_number_of_averages(NUM_AVE)
 
 for k in general.scans(SCANS):
+    if stop_requested:
+        break
 
     for j in range( int(POINTS) ):
+        if stop_requested:
+            break
 
         for i in range(PHASES_AWG):
+            if stop_requested:
+                break
 
             pb.awg_next_phase()
             #pb.pulser_visualize()

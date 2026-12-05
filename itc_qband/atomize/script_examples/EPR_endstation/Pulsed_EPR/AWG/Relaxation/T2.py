@@ -16,18 +16,16 @@ mw = mwBridge.Micran_X_band_MW_bridge_v2()
 pb = pb_pro.Insys_FPGA_if()
 bh15 = bh.BH_15()
 
-def cleanup(*args):
-    pb.pulser_close()
-    data[0], data[1] = pb.digitizer_at_exit()
-    file_handler.save_data(
-        file_data, 
-        data, 
-        header = header, 
-        mode = 'w'
-    )
-    sys.exit(0)
+stop_requested = False
 
-signal.signal(signal.SIGTERM, cleanup)
+
+def stop(*args):
+    # only a flag: the loops check it, so opening, closing and saving are never cut short
+    global stop_requested
+    stop_requested = True
+
+
+signal.signal(signal.SIGTERM, stop)
 
 ### Experimental parameters
 POINTS = 500
@@ -149,13 +147,20 @@ header = (
 file_data = file_handler.create_file_dialog()
 
 # Data acquisition
+j = 0
 for k in general.scans(SCANS):
+    if stop_requested:
+        break
 
 
     for j in range(POINTS):
+        if stop_requested:
+            break
 
         # phase cycle
         for i in range(PHASES):
+            if stop_requested:
+                break
 
             process = general.plot_2d(
                 EXP_NAME, 

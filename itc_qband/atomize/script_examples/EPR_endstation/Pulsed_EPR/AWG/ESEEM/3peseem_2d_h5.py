@@ -39,17 +39,16 @@ def save_all():
                                dtype = 'float32', axes_units = ('s', 's'))
 
 
-def cleanup(*args):
-    if readout_ready:
-        data[0], data[1] = pb.digitizer_at_exit()
-    pb.pulser_close()
-    if data is not None:
-        full_map()
-        save_all()
-    sys.exit(0)
+stop_requested = False
 
 
-signal.signal(signal.SIGTERM, cleanup)
+def stop(*args):
+    # only a flag: the loops check it, so opening, closing and saving are never cut short
+    global stop_requested
+    stop_requested = True
+
+
+signal.signal(signal.SIGTERM, stop)
 
 # 3pESEEM: pi/2 - tau - pi/2 - T - pi/2 - tau - echo; delays are start-to-start.
 N1 = 500                  # T points (inner / fast delay)
@@ -182,7 +181,11 @@ pb.pulser_open()
 
 # Data acquisition
 for k in general.scans(SCANS):
+    if stop_requested:
+        break
     for idx in range(POINTS):
+        if stop_requested:
+            break
         i1 = idx % N1
         i2 = idx // N1
 
@@ -198,6 +201,8 @@ for k in general.scans(SCANS):
         # Test every delay pair, with full phase cycles only at each row's endpoints.
         n_ph = PHASES if general.test_flag != 'test' or i1 in (0, N1 - 1) else 1
         for i in range(n_ph):
+            if stop_requested:
+                break
             pb.awg_next_phase()
             pb.pulser_update()
             a, b, rng = pb.digitizer_get_curve(
@@ -225,7 +230,8 @@ for k in general.scans(SCANS):
     pb.pulser_pulse_reset()
     pb.awg_pulse_reset()
 
-data[0], data[1] = pb.digitizer_at_exit()
+if readout_ready:
+    data[0], data[1] = pb.digitizer_at_exit()
 pb.pulser_close()
 full_map()
 readout_ready = False

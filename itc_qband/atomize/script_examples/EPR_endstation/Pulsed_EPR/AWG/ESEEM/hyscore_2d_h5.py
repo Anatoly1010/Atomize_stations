@@ -31,14 +31,18 @@ def save_all():
     if file_data not in ('None', '', None):
         file_handler.save_data(file_data.rsplit('.', 1)[0] + '_map.h5', hyscore, header = header_map, mode = 'w')
 
-def cleanup(*args):
-    data[0], data[1] = pb.digitizer_at_exit()
-    pb.pulser_close()
-    full_map()
-    save_all()
-    sys.exit(0)
+readout_ready = False
 
-signal.signal(signal.SIGTERM, cleanup)
+stop_requested = False
+
+
+def stop(*args):
+    # only a flag: the loops check it, so opening, closing and saving are never cut short
+    global stop_requested
+    stop_requested = True
+
+
+signal.signal(signal.SIGTERM, stop)
 
 ### Experimental parameters
 # HYSCORE pi/2 - tau - pi/2 - t1 - pi - t2 - pi/2 - tau - echo; flat index idx = i2 * N1 + i1 (t1 fastest)
@@ -216,8 +220,12 @@ file_data = file_handler.create_file_dialog(fmt = 'h5')
 
 # Data acquisition
 for k in general.scans(SCANS):
+    if stop_requested:
+        break
 
     for idx in range(POINTS):
+        if stop_requested:
+            break
 
         # flattened indirect index -> (t1, t2); t1 is the fast (inner) delay
         i1 = idx % N1
@@ -234,11 +242,14 @@ for k in general.scans(SCANS):
         # test mode checks the full phase cycle at the first and last point only
         n_ph = PHASES if general.test_flag != 'test' or idx in (0, POINTS - 1) else 1
         for i in range(n_ph):
+            if stop_requested:
+                break
 
             pb.awg_next_phase()
             pb.pulser_update()
 
             a, b, rng = pb.digitizer_get_curve( POINTS, PHASES, current_scan = k, total_scan = SCANS, partial = True )
+            readout_ready = True
 
             if a is not None:
                 j0, j1 = rng
@@ -269,7 +280,8 @@ for k in general.scans(SCANS):
     pb.pulser_pulse_reset()
     pb.awg_pulse_reset()
 
-data[0], data[1] = pb.digitizer_at_exit()
+if readout_ready:
+    data[0], data[1] = pb.digitizer_at_exit()
 pb.pulser_close()
 full_map()
 
