@@ -32,9 +32,9 @@ TTL_PULSES = [
 ]
 
 # AWG frequency brought to 0 Hz by digitizer_demodulate before plotting
-DEMOD_FREQ = '-50 MHz'
-# the ADC sees DEMOD_FREQ at DEMOD_OFFSET + DEMOD_FREQ (MHz); 0 = demodulate at DEMOD_FREQ itself
-DEMOD_OFFSET = 625
+DEMOD_FREQ = '50 MHz'
+# demodulated at -(625 + DEMOD_FREQ) for -625, at 625 + DEMOD_FREQ for 625; 0 = at DEMOD_FREQ itself
+DEMOD_OFFSET = -625
 # ------------------------------------------------------------------------
 
 pb = insys.Insys_FPGA_if()

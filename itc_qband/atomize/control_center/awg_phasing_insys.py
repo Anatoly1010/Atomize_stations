@@ -604,8 +604,8 @@ class MainWindow(QMainWindow):
 
 
         awg_pulses = [
-            (QSpinBox, -1000, 1000, 50, 5, 0, " MHz", "_fr", "_freq"),
-            (QSpinBox, -1000, 1000, 350, 5, 0, " MHz", "_sw", "wurst_sweep_cur_"),
+            (QSpinBox, -625, 620, 50, 5, 0, " MHz", "_fr", "_freq"),
+            (QSpinBox, -625, 620, 350, 5, 0, " MHz", "_sw", "wurst_sweep_cur_"),
             (QDoubleSpinBox, 0.1, 100, 100, 0.5, 1, " %", "_cf", "_coef")
         ]
 
@@ -1335,56 +1335,24 @@ class MainWindow(QMainWindow):
 
         laser_setting_page.setLayout(gridLayout)
 
-        self.tab_pulse.addTab(laser_setting_page, "Source / Laser")
+        self.tab_pulse.addTab(laser_setting_page, "Laser")
         self.tab_pulse.tabBar().setTabTextColor(4, QColor(193, 202, 227))
 
+        self.combo_synt = 1
         self.synt2_rows = []
 
-        # ---- Labels & Inputs ----
-        labels = [("Laser", "label_s0"), ("MW Source", "label_s1"), ("SYNT2 Pulses", "label_s2")]
+        self.label_s0 = QLabel("Laser")
+        self.label_s0.setFixedSize(170, 26)
+        self.label_s0.setStyleSheet(REFINED_STYLES['LABEL_STYLE'])
 
-        for name, attr_name in labels:
-            lbl = QLabel(name)
-            setattr(self, attr_name, lbl)
-            lbl.setFixedSize(170, 26)
-            lbl.setStyleSheet(REFINED_STYLES['LABEL_STYLE'])
-
-        # ---- Combo box----
-        combo_laser = [("Nd:YaG", "Combo_laser", "", self.combo_laser_fun, ["Nd:YaG", "NovoFEL"]),
-                       ("1", "Combo_synt", "", self.combo_synt_fun, ["1", "2"])
-                      ]
-
-        for cur_text, attr_name, par_name, func, item in combo_laser:
-            combo = QComboBox()
-            setattr(self, attr_name, combo)
-            combo.currentIndexChanged.connect(func)
-            combo.addItems(item)
-            combo.setCurrentText(cur_text)
-            combo.setFixedSize(170, 26)
-            combo.setStyleSheet(REFINED_STYLES['COMBO_STYLE'])
-        
-        self.Synt2_count = QSpinBox()
-        self.Synt2_count.setRange(1, 8)
-        self.Synt2_count.setValue(1)
-        self.Synt2_count.setFixedSize(170, 26)
-        self.Synt2_count.setStyleSheet(REFINED_STYLES['COMPACT_FIELD_STYLE'])
-        self.Synt2_count.setButtonSymbols(QSpinBox.ButtonSymbols.PlusMinus)
-        self.Synt2_count.setKeyboardTracking( False )
-        self.Synt2_count.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
-        self.Synt2_count.valueChanged.connect(self._refresh_synt2)
-
-        self.Synt2_rows = []
-        for n in range(8):
-            combo = QComboBox()
-            combo.setFixedSize(170, 26)
-            combo.setStyleSheet(REFINED_STYLES['COMBO_STYLE'])
-            combo.currentIndexChanged.connect(self._refresh_synt2)
-            self.Synt2_rows.append(combo)
-
-        self.combo_synt_fun()
+        self.Combo_laser = QComboBox()
+        self.Combo_laser.currentIndexChanged.connect(self.combo_laser_fun)
+        self.Combo_laser.addItems(["Nd:YaG", "NovoFEL"])
+        self.Combo_laser.setCurrentText("Nd:YaG")
+        self.Combo_laser.setFixedSize(170, 26)
+        self.Combo_laser.setStyleSheet(REFINED_STYLES['COMBO_STYLE'])
         self.combo_laser_fun()
 
-        # ---- Separators ----
         def hline():
             line = QFrame()
             line.setFrameShape(QFrame.Shape.HLine)
@@ -1392,22 +1360,12 @@ class MainWindow(QMainWindow):
             line.setLineWidth(2)
             return line
 
-        # ---- Layout placement ----
-        gridLayout.addWidget(self.label_s1, 0, 0)
-        gridLayout.addWidget(self.Combo_synt, 0, 1)
-        gridLayout.addWidget(self.label_s2, 1, 0)
-        gridLayout.addWidget(self.Synt2_count, 1, 1)
-        for n, combo in enumerate(self.Synt2_rows):
-            gridLayout.addWidget(combo, 2 + n, 1)
-        gridLayout.addWidget(self.label_s0, 10, 0)
-        gridLayout.addWidget(self.Combo_laser, 10, 1)
+        gridLayout.addWidget(self.label_s0, 0, 0)
+        gridLayout.addWidget(self.Combo_laser, 0, 1)
+        gridLayout.addWidget(hline(), 1, 0, 1, 2)
 
-        gridLayout.addWidget(hline(), 11, 0, 1, 2)
-
-        gridLayout.setRowStretch(12, 1)
+        gridLayout.setRowStretch(2, 1)
         gridLayout.setColumnStretch(3, 1)
-
-        self._refresh_synt2()
 
     def design_tab_5(self):
         # measured complex transfer for the 'measured' correction model (loaded
@@ -2179,7 +2137,6 @@ class MainWindow(QMainWindow):
         if index in (2, 3):
             self.laser_flag = 0 if self.p2_typ != 'LASER' else (2 if self.p3_typ == 'LASER' else 1)
             self._apply_laser_row(index)
-        self._refresh_synt2()
 
         #print(f"Pulse {index} type set to: {text}")
         # Type applies live (span-preserving; the worker sets function + freq
@@ -2309,7 +2266,6 @@ class MainWindow(QMainWindow):
 
         if attr_suffix == '_len':
             self.update_pulse_phase(1)
-            self._refresh_synt2()
         #print(f"Updated: p{index}{val1_suffix} = {val1}")
 
         # Start and Sigma apply live (Start guarded to stay non-overlapping /
@@ -2688,77 +2644,6 @@ class MainWindow(QMainWindow):
             self._linking = False
         if changed:
             self._seed_link_prev()
-
-    def combo_synt_fun(self):
-        """
-        A function to set a default synthetizer for AWG arm
-        """
-        self.combo_synt = int( self.Combo_synt.currentText() )
-        self._refresh_synt2()
-        self.schedule_live_apply()
-
-    def _refresh_synt2(self, *_):
-        """
-        Show the SYNT2 pulse selectors for MW Source 2 and rebuild their lists
-        from the active AWG rows; a selected row that is no longer active stays
-        selected, marked inactive, so the pre-flight reports it.
-        """
-        if not hasattr(self, 'Synt2_rows') or getattr(self, '_synt2_busy', False):
-            return
-        on = self.combo_synt == 2
-        eligible = [k for k in self._live_active_awg() if getattr(self, f'p{k}_typ', '') != 'BLANK']
-        # no more SYNT2 pulses than the combos offer (active rows plus selected inactive ones)
-        selected = { c.currentData() for n, c in enumerate(self.Synt2_rows) if n < self.Synt2_count.value() and c.currentData() is not None }
-        self.Synt2_count.blockSignals(True)
-        self.Synt2_count.setMaximum(max(1, len(set(eligible) | selected)))
-        self.Synt2_count.blockSignals(False)
-        count = self.Synt2_count.value()
-        used = []
-        self._synt2_busy = True
-        try:
-            for n, combo in enumerate(self.Synt2_rows):
-                shown = on and n < count
-                cur = combo.currentData()
-                if (cur not in eligible and not shown) or (shown and cur in used):
-                    cur = None
-                if cur is None:
-                    free = [k for k in eligible if k not in used]
-                    cur = free[0] if free else (eligible[0] if eligible else None)
-                combo.blockSignals(True)
-                combo.clear()
-                for k in eligible:
-                    combo.addItem(f'P{k}', k)
-                if cur is not None and cur not in eligible:
-                    combo.addItem(f'P{cur} (inactive)', cur)
-                combo.setCurrentIndex(combo.findData(cur) if cur is not None else -1)
-                combo.blockSignals(False)
-                combo.setVisible(shown)
-                if shown and cur is not None:
-                    used.append(cur)
-            self.label_s2.setVisible(on)
-            self.Synt2_count.setVisible(on)
-        finally:
-            self._synt2_busy = False
-        self.synt2_rows = sorted(set(used)) if on else []
-        self.schedule_live_apply()
-
-    def _load_synt2(self, source, rows):
-        """Set MW Source and the SYNT2 rows from a preset (after its pulse rows are loaded)."""
-        self._synt2_busy = True
-        try:
-            self.Combo_synt.setCurrentText(str(source))
-            self.combo_synt = source
-            self.Synt2_count.setMaximum(8)
-            self.Synt2_count.setValue(max(1, min(len(rows), 8)))
-            for n, combo in enumerate(self.Synt2_rows):
-                combo.blockSignals(True)
-                combo.clear()
-                if n < len(rows):
-                    combo.addItem(f'P{rows[n]}', rows[n])
-                combo.blockSignals(False)
-        finally:
-            self._synt2_busy = False
-        self._refresh_synt2()
 
     def combo_cor_fun(self):
         """
@@ -3338,17 +3223,6 @@ class MainWindow(QMainWindow):
         except (IndexError, ValueError):
             pass
 
-        # MW source + SYNT2 rows (trailing lines); older presets load with source 1
-        mw_source, synt2_rows = 1, []
-        for line in lines:
-            try:
-                if line.startswith('MW source:'):
-                    mw_source = 2 if int( line.split(':  ')[1] ) == 2 else 1
-                elif line.startswith('SYNT2 pulses:'):
-                    synt2_rows = sorted({ int(k) for k in line.split(':  ')[1].split(',') if k.strip() })
-            except (IndexError, ValueError):
-                pass
-        self._load_synt2(mw_source, synt2_rows)
 
         cpmg_vals, cpmg_phases = None, 'y'
         for line in lines:
@@ -3537,8 +3411,6 @@ class MainWindow(QMainWindow):
             # AWG timing grid (appended at the end for backward compat)
             file.write( 'AWG grid:  ' + str( self.awg_grid() ) + '\n' )
             file.write( 'Auto window:  ' + str( self.Win_width.value() ) + '\n' )
-            file.write( 'MW source:  ' + str( self.combo_synt ) + '\n' )
-            file.write( 'SYNT2 pulses:  ' + ','.join( str(k) for k in self.synt2_rows ) + '\n' )
             file.write( 'CPMG:  ' + ',  '.join( str(v) for v in ( self.cpmg_on, self.Cpmg_mode.currentText(),
                         self.Cpmg_parent.currentText()[1:], self.Cpmg_n.value(), self.Cpmg_tau.value(),
                         self.Cpmg_ec.value() ) ) + '\n' )
@@ -4092,6 +3964,14 @@ class MainWindow(QMainWindow):
             phase_deg, magnitude = data
             self.Zero_order.setValue(round(phase_deg, 4))
             self.errors.appendPlainText(f'Auto phase: Zero Order = {phase_deg:.1f} deg, |I+iQ| = {magnitude:.1f}')
+        elif msg_type == 'RateReject':
+            old_rate, reason = data
+            self.Rep_rate.blockSignals(True)
+            self.Rep_rate.setValue(float(old_rate))
+            self.Rep_rate.blockSignals(False)
+            self.repetition_rate = str( self.Rep_rate.value() ) + ' Hz'
+            self._update_rep_time_display()
+            self.errors.appendPlainText(f'Repetition rate refused — {reason} Kept {float(old_rate):g} Hz.')
         elif msg_type == 'LiveReject':
             # The worker's test-mode Insys rebuild found the live edit invalid
             # (e.g. an overlap the AMP_ON/LNA_PROTECT join cannot resolve). The
@@ -4865,6 +4745,46 @@ class Worker():
 
             pulser_setup_calls += self._cpmg_pulses(pb, cpmg, laser_flag, trigger_pulses, awg_params, n_wurst, b_sech)
 
+            def _shift_start(orig_str, delta, grid = self.awg_grid_cur):
+                base = float( str(orig_str).split(' ')[0] )
+                return f"{self.round_to_closest(base + float(delta), grid)} ns"
+
+            def _check_sequence(delta_by_name, rate):
+                """
+                Replay the setup calls into a throwaway test-mode Insys with the starts shifted by
+                delta_by_name and this repetition rate; return why it is refused, or None.
+                pulser_update() runs the overlap check and the IF-bridge AMP_ON and duty limits.
+                """
+                saved_argv = sys.argv
+                saved_tf = general.test_flag
+                try:
+                    sys.argv = ['', 'test']
+                    general.test_flag = 'test'
+                    pbt = pb_pro.Insys_FPGA_if()
+                    pbt.awg_time_resolution(f'{self.awg_grid_cur} ns')
+                    for c in pulser_setup_calls:
+                        kw = dict(c['kwargs'])
+                        g = self.awg_grid_cur if (c['kind'] == 'awg' or
+                            kw.get('channel') in ('TRIGGER_AWG', 'DETECTION')) else 3.2
+                        kw['start'] = _shift_start(kw['start'], delta_by_name.get(kw['name'], 0.0), g)
+                        if c['kind'] == 'awg':
+                            pbt.awg_pulse(**kw)
+                        else:
+                            pbt.pulser_pulse(**kw)
+                    pbt.pulser_repetition_rate( str(rate) + ' Hz' )
+                    pbt.pulser_update()
+                except AssertionError as ae:
+                    return str(ae) or 'pulses overlap after the edit'
+                except BaseException as be:
+                    return str(be)
+                finally:
+                    sys.argv = saved_argv
+                    general.test_flag = saved_tf
+                return None
+
+            # start deltas of the last accepted live edit; a live rate change is checked with them
+            accepted_deltas = {}
+
             if laser_flag >= 1 and laser_num == 1:
                 pb.pulser_repetition_rate( '9.9 Hz' )
             else:
@@ -4917,6 +4837,9 @@ class Worker():
                     raise ValueError('Live rate tuning needs live mode and a phase-cycled echo')
                 if laser_flag >= 1 and laser_num == 1:
                     raise ValueError('Nd:YAG repetition rate is fixed at 9.9 Hz')
+                reject = _check_sequence({}, max(live_rates))
+                if reject is not None:
+                    raise ValueError(f'Live repetition rate {max(live_rates):g} Hz is refused: {reject}')
                 pb.pulser_repetition_rate(str(live_rates[0]) + ' Hz')
                 pb.digitizer_number_of_averages(n_averages)
             pb.pulser_open()
@@ -4990,19 +4913,25 @@ class Worker():
                     conn.send(('LiveRate', live_rate_index))
 
                 elif self.command[0:2] == 'RR':
-                    rep_rate = float( self.command[2:] )
-
-                    #31/03/2026
-                    if (n_averages / rep_rate ) < ms_per_point:
-                        n_averages = int( ms_per_point * rep_rate)
-                        pb.digitizer_number_of_averages( n_averages )
+                    new_rate = float( self.command[2:] )
+                    reject = _check_sequence(accepted_deltas, new_rate)
+                    if reject is not None:
                         if not script_test:
-                            conn.send( ('Average', n_averages) )
+                            conn.send( ('RateReject', (rep_rate, reject)) )
+                    else:
+                        rep_rate = new_rate
 
-                    if rep_rate > 49:
-                        pb.pulser_repetition_rate( str(rep_rate) + ' Hz' )
-                    elif not script_test:
-                        conn.send( ('Message', 'For REPETITION RATE lower then 50 Hz, please, press RUN PULSES') )
+                        #31/03/2026
+                        if (n_averages / rep_rate ) < ms_per_point:
+                            n_averages = int( ms_per_point * rep_rate)
+                            pb.digitizer_number_of_averages( n_averages )
+                            if not script_test:
+                                conn.send( ('Average', n_averages) )
+
+                        if rep_rate > 49:
+                            pb.pulser_repetition_rate( str(rep_rate) + ' Hz' )
+                        elif not script_test:
+                            conn.send( ('Message', 'For REPETITION RATE lower then 50 Hz, please, press RUN PULSES') )
 
                 elif self.command[0:2] == 'FI':
                     mag_field = float( self.command[2:] )
@@ -5038,7 +4967,7 @@ class Worker():
                 elif self.command[0:2] == 'PU':
                     # Live Edit: re-arm amplitude / frequency / start without a
                     # restart. Amplitude & frequency rebuild the DAC waveform;
-                    # start only shifts the TRIGGER_AWG timing (the GUI has
+                    # start moves the DAC pulse and the DETECTION pulse (the GUI has
                     # guaranteed the sequence stays non-overlapping and ordered;
                     # on the 0.8 ns grid a sub-tick start can still grow a gate
                     # by one tick -- the buffer rebuild below handles it). Starts
@@ -5057,24 +4986,9 @@ class Worker():
                         snap = None
 
                     if snap is not None:
-                        def _shift_start(orig_str, delta, grid = self.awg_grid_cur):
-                            base = float( str(orig_str).split(' ')[0] )
-                            return f"{self.round_to_closest(base + float(delta), grid)} ns"
-
-                        # Validate the proposed geometry in a throwaway TEST-mode
-                        # Insys before committing. The 'PU' payload only moves starts
-                        # (amplitude/frequency/type/sigma are span-preserving), but a
-                        # start move can still push the AMP_ON/LNA_PROTECT auto-defense
-                        # windows into a genuine collision the geometric GUI check
-                        # cannot see once those windows are joined. Replaying the exact
-                        # setup calls (captured at build time) into a fresh test-mode
-                        # card and running pulser_update() re-runs
-                        # check_problem_pulses_phase_pulser(), whose overlap assert
-                        # fires ONLY in test mode. pulser_open() is deliberately NOT
-                        # used: in test mode it skips the check and would falsely assert
-                        # "card already opened" against the live status file. A rejected
-                        # edit is dropped -- the real pb is untouched, so the phase loop
-                        # below simply keeps re-arming the previous sequence.
+                        # Validate the proposed geometry before committing: a start move can push the
+                        # AMP_ON / LNA_PROTECT windows into a collision the GUI check cannot see. A rejected
+                        # edit is dropped and the real pb keeps re-arming the previous sequence.
                         delta_by_name = {}
                         if 'p1_d' in snap:
                             delta_by_name['P1'] = snap['p1_d']
@@ -5082,38 +4996,13 @@ class Worker():
                             k, amp, freq, a_delta, t_delta, typ, sigma = entry
                             delta_by_name[f'P{2*(k-2-laser_flag)+2}'] = a_delta
 
-                        reject = None
-                        saved_argv = sys.argv
-                        saved_tf = general.test_flag
-                        try:
-                            sys.argv = ['', 'test']
-                            general.test_flag = 'test'
-                            pbt = pb_pro.Insys_FPGA_if()
-                            pbt.awg_time_resolution(f'{self.awg_grid_cur} ns')
-                            for c in pulser_setup_calls:
-                                kw = dict(c['kwargs'])
-                                g = self.awg_grid_cur if (c['kind'] == 'awg' or
-                                    kw.get('channel') in ('TRIGGER_AWG', 'DETECTION')) else 3.2
-                                kw['start'] = _shift_start(kw['start'],
-                                                           delta_by_name.get(kw['name'], 0.0), g)
-                                if c['kind'] == 'awg':
-                                    pbt.awg_pulse(**kw)
-                                else:
-                                    pbt.pulser_pulse(**kw)
-                            pbt.pulser_repetition_rate( str(rep_rate) + ' Hz' )
-                            pbt.pulser_update()
-                        except AssertionError as ae:
-                            reject = str(ae) or 'pulses overlap after the edit'
-                        except BaseException as be:
-                            reject = str(be)
-                        finally:
-                            sys.argv = saved_argv
-                            general.test_flag = saved_tf
+                        reject = _check_sequence(delta_by_name, rep_rate)
 
                         if reject is not None:
                             if not script_test:
                                 conn.send( ('LiveReject', reject) )
                         else:
+                            accepted_deltas = delta_by_name
                             # DETECTION frequency is not an AWG waveform or a
                             # pulse-geometry parameter -- it only sets the digitizer
                             # IQ demodulation frequency (iq_freq), applied per scan
@@ -5142,9 +5031,8 @@ class Worker():
 
                             for entry in snap['pulses']:
                                 k, amp, freq, a_delta, t_delta, typ, sigma = entry
-                                # DAC pulse P{2i+2}; its TRIGGER_AWG pulse has the same name
+                                # DAC pulse P{2i+2}; pulser_update() moves its TRIGGER_AWG, AMP_ON and LNA_PROTECT with it
                                 awg_name = f'P{2*(k-2-laser_flag)+2}'
-                                trg_name = awg_name
 
                                 ap = awg_live.get(awg_name)
                                 if ap is not None:
@@ -5173,33 +5061,6 @@ class Worker():
                                         ai['frequency'] = ap['frequency']
                                         ai['start'] = ap['start']
                                     pb.shift_count_awg = 1
-
-                                tp = pul_live.get(trg_name)
-                                if tp is not None and trg_name in _orig_pul_start:
-                                    new_trg = _shift_start(_orig_pul_start[trg_name], a_delta)
-                                    tp['start'] = new_trg
-                                    if trg_name in pul_init:
-                                        pul_init[trg_name]['start'] = new_trg
-                                    pb.shift_count_pulser = 1
-
-                                # The TRIGGER_AWG pulse has a paired 'AWG'-channel
-                                # pulser entry (name + 'AWG', built in
-                                # Insys_FPGA.pulser_pulse) whose start drives the
-                                # RECT_AWG / AMP_ON / LNA_PROTECT gate. pulser_redefine_start
-                                # moves both together, so the live edit must too, or
-                                # the amplifier/protection gate stays at the old
-                                # position while the trigger + DAC waveform move.
-                                # Use the pair's OWN baseline: its stored start has no
-                                # trigger_awg_shift baked in, unlike the trigger's, so
-                                # shifting new_trg here would drag the gate 160 ns early.
-                                awg_pair = trg_name + 'AWG'
-                                pp = pul_live.get(awg_pair)
-                                if pp is not None and awg_pair in _orig_pul_start:
-                                    new_pair = _shift_start(_orig_pul_start[awg_pair], a_delta)
-                                    pp['start'] = new_pair
-                                    if awg_pair in pul_init:
-                                        pul_init[awg_pair]['start'] = new_pair
-                                    pb.shift_count_pulser = 1
 
                             # Refresh the AWG pulse list shown in the log so it reflects
                             # the live-edited tables (init arrays). 'PulseList' is a

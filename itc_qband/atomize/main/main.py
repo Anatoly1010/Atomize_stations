@@ -430,7 +430,6 @@ class MainExtended(MainWindow):
             ("Acquisition", [
                 ("CW EPR", self.start_cw, "cw"),
                 ("TR EPR", self.start_tr_control, "tr"),
-                ("RECT Channel", self.start_rect_phasing, "rect"),
                 ("AWG Channel", self.start_awg_phasing, "awg"),
                 ("Resonator Tuning", self.start_tune_preset, "tune"),
             ]),
