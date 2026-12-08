@@ -117,7 +117,7 @@ def test_failed_initialization_requires_reboot(board, status, failure):
         board.initBrd.return_value = failure
     with pytest.raises((RuntimeError, OSError)):
         board.pulser_open()
-    with pytest.raises(RuntimeError, match='requires reboot'):
+    with pytest.raises(RuntimeError, match='requires a power cycle'):
         board.pulser_close()
     assert insys_status.blocking_reason() == insys_status.REBOOT_REQUIRED
     board.setZero_GIM.assert_not_called()
@@ -142,11 +142,11 @@ def test_failed_cleanup_stays_blocked(board, step, failure):
         getattr(board, step).side_effect = OSError('cleanup failed')
     else:
         getattr(board, step).return_value = -498
-    with pytest.raises(RuntimeError, match='requires reboot'):
+    with pytest.raises(RuntimeError, match='requires a power cycle'):
         board.pulser_close()
     assert insys_status.blocking_reason() == insys_status.REBOOT_REQUIRED
     board.closeBrd.assert_called_once()
-    with pytest.raises(RuntimeError, match='requires reboot'):
+    with pytest.raises(RuntimeError, match='requires a power cycle'):
         board.pulser_close()
     board.closeBrd.assert_called_once()
 
@@ -249,7 +249,7 @@ def test_successful_close_can_retry_failed_status_write(board, status, monkeypat
 
 def test_stop_during_initialization_cannot_clear_unreleased_board(board):
     board.initBrd.side_effect = board.pulser_close
-    with pytest.raises(RuntimeError, match='requires reboot'):
+    with pytest.raises(RuntimeError, match='requires a power cycle'):
         board.pulser_open()
     assert insys_status.blocking_reason() == insys_status.REBOOT_REQUIRED
     board.closeBrd.assert_not_called()
