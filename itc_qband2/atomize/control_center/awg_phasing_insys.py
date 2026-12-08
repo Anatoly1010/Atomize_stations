@@ -4650,7 +4650,7 @@ class Worker():
             general.set_plotting_async(True)
             import atomize.device_modules.Insys_FPGA_if as pb_pro
             import atomize.math_modules.fft as fft_module
-            import atomize.device_modules.BH_15 as itc
+            #import atomize.device_modules.BH_15 as itc
             import atomize.main.local_config as lconf
 
             pb = pb_pro.Insys_FPGA_if()
@@ -4666,9 +4666,9 @@ class Worker():
                 pb._stream_buffer_kb_for = lambda rep_time, adc_window: 512
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
             fft = fft_module.Fast_Fourier()
-            bh15 = itc.BH_15()
+            #bh15 = itc.BH_15()
             #bh15.magnet_setup( mag_field, 0.5 )
-            bh15.magnet_field( mag_field ) #, calibration = 'True' )
+            #bh15.magnet_field( mag_field ) #, calibration = 'True' )
 
             process = 'None'
             num_ave = n_averages
@@ -4935,7 +4935,7 @@ class Worker():
 
                 elif self.command[0:2] == 'FI':
                     mag_field = float( self.command[2:] )
-                    bh15.magnet_field( mag_field )#, calibration = 'True' )
+                    #bh15.magnet_field( mag_field )#, calibration = 'True' )
                 elif self.command[0:2] == 'FF':
                     fft_flag = int( self.command[2:] )
                 elif self.command[0:2] == 'QC':
@@ -5379,17 +5379,17 @@ class Worker():
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
             import atomize.device_modules.Insys_FPGA_if as pb_pro
-            import atomize.device_modules.Lakeshore_335 as ls
-            import atomize.device_modules.BH_15 as bh
-            import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
+            #import atomize.device_modules.Lakeshore_335 as ls
+            #import atomize.device_modules.BH_15 as bh
+            #import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
             pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
-            bh15 = bh.BH_15()
-            ls335 = ls.Lakeshore_335()
-            mw = mwBridge.Micran_X_band_MW_bridge_v2()
+            #bh15 = bh.BH_15()
+            #ls335 = ls.Lakeshore_335()
+            #mw = mwBridge.Micran_X_band_MW_bridge_v2()
 
             iq_cor = iq_corr
             pb.win_left = win_left
@@ -5457,7 +5457,7 @@ class Worker():
             # for awg pulse increments
             increment = 0
 
-            bh15.magnet_field( field )
+            #bh15.magnet_field( field )
             general.wait('2000 ms')
 
             # DETECTION pulse
@@ -5567,14 +5567,14 @@ class Worker():
 
                 for k in _scan_iter():
 
-                    sp = ls335.tc_setpoint()
-                    ct = ls335.tc_temperature('B')
+                    #sp = ls335.tc_setpoint()
+                    #ct = ls335.tc_temperature('B')
 
-                    if not script_test:
-                        temp_param.write_status(setpoint=sp, temp_b=ct)
+                    #if not script_test:
+                        #temp_param.write_status(setpoint=sp, temp_b=ct)
 
-                    if np.abs(sp - ct) > 0.8:
-                        general.wait('8000 ms')
+                    #if np.abs(sp - ct) > 0.8:
+                        #general.wait('8000 ms')
 
                     if self.command == 'exit':
                         break
@@ -5765,11 +5765,11 @@ class Worker():
                     f"{'Date:':<{w}} {now}\n"
                     f"{'Experiment:':<{w}} Pulsed EPR AWG Experiment\n"
                     f"{'Field:':<{w}} {FIELD} G\n"
-                    f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                     f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                     f"{'Number of Scans:':<{w}} {SCANS}\n"
                     f"{'Averages:':<{w}} {AVERAGES}\n"
@@ -5778,8 +5778,8 @@ class Worker():
                     f"{'Horizontal Resolution:':<{w}} {0.4 * DEC_COEF:.1f} ns\n"
                     f"{'Frequency Shift:':<{w}} {-iq_freq} MHz\n"
                     f"{'Vertical Resolution:':<{w}} {STEP} ns\n"
-                    f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                    f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                    #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                    #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{cpmg_hdr}"
                     f"{self._det_header(w)}"
                     f"{'-'*50}\n"
@@ -5795,19 +5795,19 @@ class Worker():
                         f"{'Date:':<{w}} {now}\n"
                         f"{'Experiment:':<{w}} Pulsed EPR AWG Experiment\n"
                         f"{'Field:':<{w}} {FIELD} G\n"
-                        f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                         f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                         f"{'Number of Scans:':<{w}} {SCANS}\n"
                         f"{'Averages:':<{w}} {AVERAGES}\n"
                         f"{'Points:':<{w}} {POINTS}\n"
                         f"{'Window:':<{w}} {tb} ns\n"
                         f"{'Horizontal Resolution:':<{w}} {STEP} ns\n"
-                        f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                        f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                        #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                        #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                         f"{cpmg_hdr}"
                         f"{'-'*50}\n"
                         f"Pulse List:\n{pb.pulser_pulse_list()}"
@@ -5940,17 +5940,17 @@ class Worker():
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
             import atomize.device_modules.Insys_FPGA_if as pb_pro
-            import atomize.device_modules.Lakeshore_335 as ls
-            import atomize.device_modules.BH_15 as bh
-            import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
+            #import atomize.device_modules.Lakeshore_335 as ls
+            #import atomize.device_modules.BH_15 as bh
+            #import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
             pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
-            bh15 = bh.BH_15()
-            ls335 = ls.Lakeshore_335()
-            mw = mwBridge.Micran_X_band_MW_bridge_v2()
+            #bh15 = bh.BH_15()
+            #ls335 = ls.Lakeshore_335()
+            #mw = mwBridge.Micran_X_band_MW_bridge_v2()
 
             iq_cor = iq_corr
             pb.win_left = win_left
@@ -6018,7 +6018,7 @@ class Worker():
             # for awg pulse increments
             increment = 0
 
-            bh15.magnet_field( field )
+            #bh15.magnet_field( field )
             general.wait('2000 ms')
 
             # ESEEM tau shift: per pulse its name, Inc1 delta_start (restored after the offset) and Inc2
@@ -6164,14 +6164,14 @@ class Worker():
 
                 for k in _scan_iter():
 
-                    sp = ls335.tc_setpoint()
-                    ct = ls335.tc_temperature('B')
+                    #sp = ls335.tc_setpoint()
+                    #ct = ls335.tc_temperature('B')
 
-                    if not script_test:
-                        temp_param.write_status(setpoint=sp, temp_b=ct)
+                    #if not script_test:
+                        #temp_param.write_status(setpoint=sp, temp_b=ct)
 
-                    if np.abs(sp - ct) > 0.8:
-                        general.wait('8000 ms')
+                    #if np.abs(sp - ct) > 0.8:
+                        #general.wait('8000 ms')
 
                     if self.command == 'exit':
                         break
@@ -6396,11 +6396,11 @@ class Worker():
                     f"{'Date:':<{w}} {now}\n"
                     f"{'Experiment:':<{w}} Pulsed EPR AWG ESEEM-Averaged Experiment\n"
                     f"{'Field:':<{w}} {FIELD} G\n"
-                    f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                     f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                     f"{'Number of Scans:':<{w}} {SCANS}\n"
                     f"{'ESEEM Cycles:':<{w}} {completed_cycles}\n"
@@ -6411,8 +6411,8 @@ class Worker():
                     f"{'Horizontal Resolution:':<{w}} {0.4 * DEC_COEF:.1f} ns\n"
                     f"{'Frequency Shift:':<{w}} {-iq_freq} MHz\n"
                     f"{'Vertical Resolution:':<{w}} {STEP} ns\n"
-                    f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                    f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                    #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                    #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{cpmg_hdr}"
                     f"{self._det_header(w)}"
                     f"{'-'*50}\n"
@@ -6428,11 +6428,11 @@ class Worker():
                         f"{'Date:':<{w}} {now}\n"
                         f"{'Experiment:':<{w}} Pulsed EPR AWG ESEEM-Averaged Experiment\n"
                         f"{'Field:':<{w}} {FIELD} G\n"
-                        f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                         f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                         f"{'Number of Scans:':<{w}} {SCANS}\n"
                         f"{'ESEEM Cycles:':<{w}} {completed_cycles}\n"
@@ -6441,8 +6441,8 @@ class Worker():
                         f"{'Points:':<{w}} {POINTS}\n"
                         f"{'Window:':<{w}} {tb} ns\n"
                         f"{'Horizontal Resolution:':<{w}} {STEP} ns\n"
-                        f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                        f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                        #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                        #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                         f"{cpmg_hdr}"
                         f"{'-'*50}\n"
                         f"Pulse List:\n{pb.pulser_pulse_list()}"
@@ -6572,17 +6572,17 @@ class Worker():
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
             import atomize.device_modules.Insys_FPGA_if as pb_pro
-            import atomize.device_modules.Lakeshore_335 as ls
-            import atomize.device_modules.BH_15 as bh
-            import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
+            #import atomize.device_modules.Lakeshore_335 as ls
+            #import atomize.device_modules.BH_15 as bh
+            #import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
             pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
-            bh15 = bh.BH_15()
-            ls335 = ls.Lakeshore_335()
-            mw = mwBridge.Micran_X_band_MW_bridge_v2()
+            #bh15 = bh.BH_15()
+            #ls335 = ls.Lakeshore_335()
+            #mw = mwBridge.Micran_X_band_MW_bridge_v2()
 
             iq_cor = iq_corr
             pb.win_left = win_left
@@ -6608,7 +6608,7 @@ class Worker():
             elif iq_cor == 0:
                 EXP_NAME = f'{exp_name}_F_2D'
 
-            bh15.magnet_field( start_field )
+            #bh15.magnet_field( start_field )
             general.wait('2000 ms')
 
             # DETECTION pulse
@@ -6715,23 +6715,23 @@ class Worker():
                 for k in _scan_iter():
 
                     field = START_FIELD
-                    bh15.magnet_field(field)
+                    #bh15.magnet_field(field)
 
-                    sp = ls335.tc_setpoint()
-                    ct = ls335.tc_temperature('B')
+                    #sp = ls335.tc_setpoint()
+                    #ct = ls335.tc_temperature('B')
 
-                    if not script_test:
-                        temp_param.write_status(setpoint=sp, temp_b=ct)
+                    #if not script_test:
+                        #temp_param.write_status(setpoint=sp, temp_b=ct)
 
-                    if np.abs(sp - ct) > 0.8:
-                        general.wait('8000 ms')
+                    #if np.abs(sp - ct) > 0.8:
+                        #general.wait('8000 ms')
 
                     if self.command == 'exit':
                         break
 
                     for j in range(POINTS):
 
-                        bh15.magnet_field(field)#, calibration = 'True')
+                        #bh15.magnet_field(field)#, calibration = 'True')
 
                         for i in range(PHASES):
                             # In test mode, only render on j == 0 (phasing speed-up).
@@ -6841,7 +6841,7 @@ class Worker():
 
                     while field > START_FIELD:
                         field -= 100
-                        bh15.magnet_field( field )
+                        #bh15.magnet_field( field )
 
                 self.command = 'exit'
 
@@ -6882,11 +6882,11 @@ class Worker():
                     f"{'Start Field:':<{w}} {START_FIELD} G\n"
                     f"{'End Field:':<{w}} {END_FIELD} G\n"
                     f"{'Field Step:':<{w}} {FIELD_STEP} G\n"
-                    f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                     f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                     f"{'Number of Scans:':<{w}} {SCANS}\n"
                     f"{'Averages:':<{w}} {AVERAGES}\n"
@@ -6895,8 +6895,8 @@ class Worker():
                     f"{'Horizontal Resolution:':<{w}} {0.4 * DEC_COEF:.1f} ns\n"
                     f"{'Frequency Shift:':<{w}} {-iq_freq} MHz\n"
                     f"{'Vertical Resolution:':<{w}} {FIELD_STEP} G\n"
-                    f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                    f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                    #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                    #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{self._det_header(w)}"
                     f"{'-'*50}\n"
                     f"Pulse List:\n{pb.pulser_pulse_list()}"
@@ -6912,17 +6912,17 @@ class Worker():
                         f"{'Start Field:':<{w}} {START_FIELD} G\n"
                         f"{'End Field:':<{w}} {END_FIELD} G\n"
                         f"{'Field Step:':<{w}} {FIELD_STEP} G\n"
-                        f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                         f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                         f"{'Number of Scans:':<{w}} {SCANS}\n"
                         f"{'Averages:':<{w}} {AVERAGES}\n"
                         f"{'Window:':<{w}} {tb} ns\n"
-                        f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                        f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                        #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                        #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                         f"{'-'*50}\n"
                         f"Pulse List:\n{pb.pulser_pulse_list()}"
                         f"{'-'*50}\n"
@@ -7025,9 +7025,9 @@ class Worker():
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
             import atomize.device_modules.Insys_FPGA_if as pb_pro
-            import atomize.device_modules.Lakeshore_335 as ls
-            import atomize.device_modules.BH_15 as bh
-            import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
+            #import atomize.device_modules.Lakeshore_335 as ls
+            #import atomize.device_modules.BH_15 as bh
+            #import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             ### Nonlinear axis
@@ -7045,9 +7045,9 @@ class Worker():
             file_handler = openfile.Saver_Opener()
             pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
-            bh15 = bh.BH_15()
-            ls335 = ls.Lakeshore_335()
-            mw = mwBridge.Micran_X_band_MW_bridge_v2()
+            #bh15 = bh.BH_15()
+            #ls335 = ls.Lakeshore_335()
+            #mw = mwBridge.Micran_X_band_MW_bridge_v2()
 
             iq_cor = iq_corr
             pb.win_left = win_left
@@ -7073,7 +7073,7 @@ class Worker():
             # for awg pulse increments
             increment = 0
 
-            bh15.magnet_field( field )
+            #bh15.magnet_field( field )
             general.wait('2000 ms')
 
             #### Creating different delays for different pulses
@@ -7234,14 +7234,14 @@ class Worker():
 
                 for k in _scan_iter():
 
-                    sp = ls335.tc_setpoint()
-                    ct = ls335.tc_temperature('B')
+                    #sp = ls335.tc_setpoint()
+                    #ct = ls335.tc_temperature('B')
 
-                    if not script_test:
-                        temp_param.write_status(setpoint=sp, temp_b=ct)
+                    #if not script_test:
+                        #temp_param.write_status(setpoint=sp, temp_b=ct)
 
-                    if np.abs(sp - ct) > 0.8:
-                        general.wait('8000 ms')
+                    #if np.abs(sp - ct) > 0.8:
+                        #general.wait('8000 ms')
 
                     if self.command == 'exit':
                         break
@@ -7389,11 +7389,11 @@ class Worker():
                     f"{'Date:':<{w}} {now}\n"
                     f"{'Experiment:':<{w}} Pulsed EPR AWG Log Experiment\n"
                     f"{'Field:':<{w}} {FIELD} G\n"
-                    f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                     f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                     f"{'Number of Scans:':<{w}} {SCANS}\n"
                     f"{'Averages:':<{w}} {AVERAGES}\n"
@@ -7404,8 +7404,8 @@ class Worker():
                     f"{'Vertical Resolution (ns):':<{w}} {v_res_formatted}\n"
                     f"{'Lg(X0/ns):':<{w}} {T_start}\n"
                     f"{'Lg(ΔX/ns):':<{w}} {T_end}\n"
-                    f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                    f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                    #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                    #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{self._det_header(w)}"
                     f"{'-'*50}\n"
                     f"Pulse List:\n{pb.pulser_pulse_list()}"
@@ -7419,11 +7419,11 @@ class Worker():
                         f"{'Date:':<{w}} {now}\n"
                         f"{'Experiment:':<{w}} Pulsed EPR AWG Log Experiment\n"
                         f"{'Field:':<{w}} {FIELD} G\n"
-                        f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                         f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                         f"{'Number of Scans:':<{w}} {SCANS}\n"
                         f"{'Averages:':<{w}} {AVERAGES}\n"
@@ -7431,8 +7431,8 @@ class Worker():
                         f"{'Window:':<{w}} {tb} ns\n"
                         f"{'Lg(X0/ns):':<{w}} {T_start}\n"
                         f"{'Lg(ΔX/ns):':<{w}} {T_end}\n"
-                        f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                        f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                        #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                        #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                         f"{'-'*50}\n"
                         f"Pulse List:\n{pb.pulser_pulse_list()}"
                         f"{'-'*50}\n"
@@ -7530,17 +7530,17 @@ class Worker():
             # coalescing worker so the acquisition loop isn't paced by the GUI.
             general.set_plotting_async(True)
             import atomize.device_modules.Insys_FPGA_if as pb_pro
-            import atomize.device_modules.Lakeshore_335 as ls
-            import atomize.device_modules.BH_15 as bh
-            import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
+            #import atomize.device_modules.Lakeshore_335 as ls
+            #import atomize.device_modules.BH_15 as bh
+            #import atomize.device_modules.Micran_X_band_MW_bridge_v2 as mwBridge
             import atomize.general_modules.csv_opener_saver as openfile
 
             file_handler = openfile.Saver_Opener()
             pb = pb_pro.Insys_FPGA_if()
             pb.awg_time_resolution(f'{self.awg_grid_cur} ns')
-            bh15 = bh.BH_15()
-            ls335 = ls.Lakeshore_335()
-            mw = mwBridge.Micran_X_band_MW_bridge_v2()
+            #bh15 = bh.BH_15()
+            #ls335 = ls.Lakeshore_335()
+            #mw = mwBridge.Micran_X_band_MW_bridge_v2()
 
             iq_cor = iq_corr
             pb.win_left = win_left
@@ -7636,7 +7636,7 @@ class Worker():
             elif iq_cor == 0:
                 EXP_NAME = f'{exp_name}_A_2D'
 
-            bh15.magnet_field( FIELD )
+            #bh15.magnet_field( FIELD )
             general.wait('2000 ms')
 
             
@@ -7761,14 +7761,14 @@ class Worker():
 
                 for k in _scan_iter():
 
-                    sp = ls335.tc_setpoint()
-                    ct = ls335.tc_temperature('B')
+                    #sp = ls335.tc_setpoint()
+                    #ct = ls335.tc_temperature('B')
 
-                    if not script_test:
-                        temp_param.write_status(setpoint=sp, temp_b=ct)
+                    #if not script_test:
+                        #temp_param.write_status(setpoint=sp, temp_b=ct)
 
-                    if np.abs(sp - ct) > 0.8:
-                        general.wait('8000 ms')
+                    #if np.abs(sp - ct) > 0.8:
+                        #general.wait('8000 ms')
 
                     if self.command == 'exit':
                         break
@@ -7960,11 +7960,11 @@ class Worker():
                     f"{'Date:':<{w}} {now}\n"
                     f"{'Experiment:':<{w}} Pulsed EPR AWG Experiment\n"
                     f"{'Field:':<{w}} {FIELD} G\n"
-                    f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                    f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                    #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                     f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                     f"{'Number of Scans:':<{w}} {SCANS}\n"
                     f"{'Averages:':<{w}} {AVERAGES}\n"
@@ -7975,8 +7975,8 @@ class Worker():
                     f"{'Start Amplitude:':<{w}} {f_delay} %\n"
                     f"{'Vertical Resolution:':<{w}} {amplitude_step}\n"
                     f"{amplitude_table_header}"
-                    f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                    f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                    #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                    #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{self._det_header(w)}"
                     f"{'-'*50}\n"
                     f"Pulse List:\n{pb.pulser_pulse_list()}"
@@ -7990,11 +7990,11 @@ class Worker():
                         f"{'Date:':<{w}} {now}\n"
                         f"{'Experiment:':<{w}} Pulsed EPR AWG Experiment\n"
                         f"{'Field:':<{w}} {FIELD} G\n"
-                        f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
-                        f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_rotary_vane(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prm(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_att2_prd(), w)}\n"
+                        #f"{general.fmt(mw.mw_bridge_synthesizer(), w)}\n"
                         f"{'Repetition Rate:':<{w}} {pb.pulser_repetition_rate()}\n"
                         f"{'Number of Scans:':<{w}} {SCANS}\n"
                         f"{'Averages:':<{w}} {AVERAGES}\n"
@@ -8003,8 +8003,8 @@ class Worker():
                         f"{'Start Amplitude:':<{w}} {f_delay} %\n"
                         f"{'Horizontal Resolution:':<{w}} {amplitude_step}\n"
                         f"{amplitude_table_header}"
-                        f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
-                        f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
+                        #f"{'Temperature:':<{w}} {ls335.tc_temperature('A')} K\n"
+                        #f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                         f"{'-'*50}\n"
                         f"Pulse List:\n{pb.pulser_pulse_list()}"
                         f"{'-'*50}\n"
