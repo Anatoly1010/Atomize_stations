@@ -4,6 +4,7 @@ Edit the settings below, then Start in Atomize. Stop releases the card; edit and
 Repetition rate, decimation and the ADC window are fixed when the card opens, so each change needs a restart.
 """
 import signal
+import time
 import numpy as np
 import atomize.general_modules.general_functions as general
 import atomize.device_modules.Insys_FPGA_if as insys
@@ -74,9 +75,11 @@ try:
         pb.awg_next_phase()
         pb.pulser_update()
         data_i, data_q = pb.digitizer_get_curve(1, 1, live_mode=1)
-        if data_i is not None:
-            data_i, data_q = pb.digitizer_demodulate(data_i, data_q, -float(DEMOD_FREQ.split()[0]))
-            general.plot_1d('Insys sandbox', time_axis, (np.ravel(data_i), np.ravel(data_q)), xname='Time',
-                            xscale='s', yname='ADC', yscale='mV', label='I / Q', text=text)
+        if data_i is None:
+            time.sleep(0.01)
+            continue
+        data_i, data_q = pb.digitizer_demodulate(data_i, data_q, -float(DEMOD_FREQ.split()[0]))
+        general.plot_1d('Insys sandbox', time_axis, (np.ravel(data_i), np.ravel(data_q)), xname='Time',
+                        xscale='s', yname='ADC', yscale='mV', label='I / Q', text=text)
 finally:
     pb.pulser_close()
