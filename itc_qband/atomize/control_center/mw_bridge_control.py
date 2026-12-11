@@ -16,9 +16,12 @@ import atomize.control_center.bridge_param as bridge_param
 
 _LOCK_POLL_MS = 1000
 _ATT = (0.0, 31.5, 0.5)
-_SWITCH_MODES = {"1+1": ((1, 1), (2, 1)), "2+2": ((1, 2), (2, 2)), "3": ((2, 3),)}
+_SWITCH_MODES = {"Pulses": ((1, 1), (2, 1)), "Signal": ((1, 2), (2, 2)), "3": ((2, 3),)}
+_IF_PAIRS = ((1, 2), (3, 4))
+_INIT_IF = (0.0, 18.0)
 _INIT_SOURCE = 15000
-_INIT_SWITCH = "1+1"
+_INIT_SWITCH = "Signal"
+_FREQ_STEP = 50
 
 
 class MainWindow(QMainWindow):
@@ -37,7 +40,6 @@ class MainWindow(QMainWindow):
         specific = cutil.read_specific_parameters(os.path.join(lconf.load_config_device(), tesart.Tesart_Q_band_MW_bridge.config_file))
         self.src_min = int(specific['synthesizer_min'])
         self.src_max = int(specific['synthesizer_max'])
-        self.src_step = int(specific['synthesizer_step'])
 
         self.bridge = None
         self.design()
@@ -99,9 +101,9 @@ class MainWindow(QMainWindow):
             return spin(box, _ATT[0], _ATT[1], _ATT[1], _ATT[2], " dB", func)
 
         self.Freq = spin(QSpinBox(), self.to_mw(self.src_min), self.to_mw(self.src_max),
-                         self.to_mw(_INIT_SOURCE), 2 * self.src_step, " MHz", self.set_frequency)
+                         self.to_mw(_INIT_SOURCE), 2 * _FREQ_STEP, " MHz", self.set_frequency)
         self.Att_hpa = att_box(self.set_att_hpa)
-        self.Att_if = [att_box(lambda value, path=path: self.set_att_if(path)) for path in (1, 2, 3, 4)]
+        self.Att_if = [att_box(lambda value, pair=pair: self.set_att_if(pair)) for pair in range(len(_IF_PAIRS))]
 
         self.Switch = QComboBox()
         self.Switch.addItems(list(_SWITCH_MODES))
@@ -121,7 +123,7 @@ class MainWindow(QMainWindow):
 
         rows = [(label("MW Frequency"), self.Freq), None,
                 (label("HPA Attenuator"), self.Att_hpa), None]
-        rows += [(label(f"IF Attenuator {path}"), box) for path, box in zip((1, 2, 3, 4), self.Att_if)]
+        rows += [(label(f"IF Attenuator {a}+{b}"), box) for (a, b), box in zip(_IF_PAIRS, self.Att_if)]
         rows += [None, (label("Switch"), self.Switch), None]
 
         row = 0
@@ -150,8 +152,8 @@ class MainWindow(QMainWindow):
         return 2 * source + self.nco
 
     def to_source(self, mw):
-        steps = round((mw - self.nco) / 2 / self.src_step)
-        return min(max(steps * self.src_step, self.src_min), self.src_max)
+        steps = round((mw - self.nco) / 2 / _FREQ_STEP)
+        return min(max(steps * _FREQ_STEP, self.src_min), self.src_max)
 
     def _show_frequency(self, mw):
         self.Freq.blockSignals(True)
@@ -213,8 +215,11 @@ class MainWindow(QMainWindow):
     def set_att_hpa(self):
         self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_att, self._att_value(self.Att_hpa))
 
-    def set_att_if(self, path):
-        self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_att_if, path, self._att_value(self.Att_if[path - 1]))
+    def set_att_if(self, pair):
+        value = self._att_value(self.Att_if[pair])
+        for path in _IF_PAIRS[pair]:
+            if not self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_att_if, path, value)[0]:
+                return
 
     def set_switch(self):
         for number, channel in _SWITCH_MODES[self.Switch.currentText()]:
@@ -222,21 +227,21 @@ class MainWindow(QMainWindow):
                 return
 
     def initialize(self):
-        """Close the HPA, open the IF attenuators, switch 1+1, source 15000 MHz."""
+        """Close the HPA, open IF 1+2 (0 dB), IF 3+4 at 18 dB, switch Signal, source 15000 MHz."""
         if bridge_param.is_locked() or not self._connect():
             return
         widgets = [self.Att_hpa] + self.Att_if + [self.Switch, self.Freq]
         for widget in widgets:
             widget.blockSignals(True)
         self.Att_hpa.setValue(_ATT[1])
-        for box in self.Att_if:
-            box.setValue(_ATT[0])
+        for box, value in zip(self.Att_if, _INIT_IF):
+            box.setValue(value)
         self.Switch.setCurrentText(_INIT_SWITCH)
         self.Freq.setValue(self.to_mw(_INIT_SOURCE))
         for widget in widgets:
             widget.blockSignals(False)
 
-        steps = [self.set_att_hpa] + [lambda path=path: self.set_att_if(path) for path in (1, 2, 3, 4)]
+        steps = [self.set_att_hpa] + [lambda pair=pair: self.set_att_if(pair) for pair in range(len(_IF_PAIRS))]
         for step in steps + [self.set_switch, self.set_frequency]:
             step()
             if self.bridge is None:
