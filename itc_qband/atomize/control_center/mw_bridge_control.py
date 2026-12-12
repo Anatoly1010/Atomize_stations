@@ -114,13 +114,13 @@ class MainWindow(QMainWindow):
         self.Switch.currentIndexChanged.connect(self.set_switch)
 
         self.buttons = []
-        for name, func in (("Reset", self.initialize), ("Telemetry", self.telemetry), ("Exit", self.quit)):
+        for name, func in (("Connect", self.toggle_connection), ("Exit", self.quit)):
             btn = QPushButton(name)
             btn.setFixedSize(140, 40)
             btn.setStyleSheet(REFINED_STYLES['BUTTON_STYLE'])
             btn.clicked.connect(func)
             self.buttons.append(btn)
-        self.button_initialize = self.buttons[0]
+        self.button_connection = self.buttons[0]
 
         rows = [(label("MW Frequency"), self.Freq), None,
                 (label("TM Attenuator"), self.Att_hpa), None]
@@ -173,6 +173,7 @@ class MainWindow(QMainWindow):
                 self.bridge = tesart.Tesart_Q_band_MW_bridge()
             except (SystemExit, Exception) as e:
                 general.message(f'MW bridge is not responding (is it powered on and reachable?) {e}'.strip())
+            self._show_connection()
         return self.bridge is not None
 
     def _disconnect(self):
@@ -182,6 +183,18 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             self.bridge = None
+            self._show_connection()
+
+    def _show_connection(self):
+        connected = self.bridge is not None
+        self.button_connection.setText("Disconnect" if connected else "Connect")
+        self.button_connection.setStyleSheet(REFINED_STYLES['PRIMARY_BUTTON_STYLE' if connected else 'BUTTON_STYLE'])
+
+    def toggle_connection(self):
+        if self.bridge is not None:
+            self._disconnect()
+        elif not bridge_param.is_locked():
+            self._connect()
 
     def _send(self, func, *args):
         """Run one bridge call; returns (ok, answer). A failure is reported and drops the connection."""
@@ -248,14 +261,9 @@ class MainWindow(QMainWindow):
             if self.bridge is None:
                 return
 
-    def telemetry(self):
-        ok, answer = self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_telemetry)
-        if ok:
-            general.message(answer)
-
     # ------------------------------------------------------------ bridge lock
     def _setters(self):
-        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.button_initialize]
+        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.button_connection]
 
     def _show_from_file(self):
         mw = bridge_param.current_frequency(0)
