@@ -266,7 +266,6 @@ class MainExtended(MainWindow):
         self.process_temp = QtCore.QProcess(self)
         self.process_field = QtCore.QProcess(self)
         self.process_mw = QtCore.QProcess(self)
-        self.process_amp = QtCore.QProcess(self)
         self.process_tune_preset = QtCore.QProcess(self)
         self.process_phasing = QtCore.QProcess(self)
         self.process_awg_phasing = QtCore.QProcess(self)
@@ -282,7 +281,7 @@ class MainExtended(MainWindow):
         #self.process_eseem = QtCore.QProcess(self)
 
         self.all_processes = [self.process_tr, self.process_cw, self.process_temp,
-            self.process_field, self.process_mw, self.process_amp, self.process_tune_preset,
+            self.process_field, self.process_mw, self.process_tune_preset,
             self.process_phasing, self.process_awg_phasing, self.process_sequence_calc,
             self.process_excitation, self.process_spin_sim, self.process_treatment, self.process_treatment_2d,
             self.process_deer
@@ -436,7 +435,6 @@ class MainExtended(MainWindow):
             ]),
             ("Instrument controls", [
                 ("Pulsed MW Bridge", self.start_mw_control, "mw"),
-                ("Amplifier", self.start_amp_control, "amp"),
                 ("Set Temperature", self.start_temp_control, "temp"),
                 ("Set Magnetic Field", self.start_field_control, "field"),
             ]),
@@ -505,7 +503,7 @@ class MainExtended(MainWindow):
         """
         processes = [
             self.process_protocol, self.process_python, self.process_tr, self.process_cw, self.process_temp,
-            self.process_field, self.process_mw, self.process_amp, self.process_tune_preset,
+            self.process_field, self.process_mw, self.process_tune_preset,
             self.process_phasing, self.process_awg_phasing, self.process_sequence_calc,
             self.process_excitation, self.process_spin_sim, self.process_treatment, self.process_treatment_2d,
             self.process_deer
@@ -713,20 +711,14 @@ class MainExtended(MainWindow):
 
     def start_mw_control(self):
         """
-        A function to run an pulse_creator.
+        A function to run the MW bridge window; on a PC with the amplifier window installed
+        locally (not part of the repository), the bridge window with the amplifier.
         """
-        self.process_mw.setArguments([os.path.join('..','atomize/control_center/mw_bridge_control.py')])
+        window = 'mw_bridge_control.py'
+        if os.path.isfile(os.path.join(self.path_to_main, '..', 'atomize/control_center/slim_ran_10_control.py')):
+            window = 'slim_ran_10_control.py'
+        self.process_mw.setArguments([os.path.join('..','atomize/control_center', window)])
         self.process_mw.start()
-
-    def start_amp_control(self):
-        """
-        A function to run the amplifier window (installed locally, not part of the repository).
-        """
-        if not os.path.isfile(os.path.join(self.path_to_main, '..', 'atomize/control_center/slim_ran_10_control.py')):
-            self.text_errors.appendPlainText('Amplifier window is not installed')
-            return
-        self.process_amp.setArguments([os.path.join('..','atomize/control_center/slim_ran_10_control.py')])
-        self.process_amp.start()
 
     def start_tr_control(self):
         """
