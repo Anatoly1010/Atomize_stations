@@ -14,4 +14,4 @@ python3 -m pip install -e path/to/Atomize_stations/itc
 | `itc/` | ITC EPR endstation | `atomize-itc`, `epr-auto` |
 | `itc2/` | ITC2 CW/TR EPR spectrometer (PC `itc22`) | `atomize-itc2`, `epr-auto` |
 | `itc_qband/` | Q-band EPR spectrometer (PC `qband`), a copy of `itc/` | `atomize-itc-qband`, `epr-auto` |
-| `itc_qband2/` | Second Q-band EPR spectrometer, a copy of `itc_qband/` without the HPA attenuator control | `atomize-itc-qband2`, `epr-auto` |
+| `itc_qband2/` | Second Q-band EPR spectrometer, a copy of `itc_qband/` | `atomize-itc-qband2`, `epr-auto` |

@@ -16,16 +16,17 @@ import atomize.control_center.bridge_param as bridge_param
 
 _LOCK_POLL_MS = 1000
 _ATT = (0.0, 31.5, 0.5)
-_SWITCH_MODES = {"Pulses": ((1, 1), (2, 1)), "Signal": ((1, 2), (2, 2)), "3": ((2, 3),)}
+_SWITCH_MODES = {"TM": ((1, 1), (2, 1)), "RM": ((1, 2), (2, 2)), "DIODE": ((2, 3),)}
 _IF_PAIRS = ((1, 2), (3, 4))
+_IF_LABELS = ("IF-TM Attenuator", "IF-RM Attenuator")
 _INIT_IF = (0.0, 18.0)
 _INIT_SOURCE = 15000
-_INIT_SWITCH = "Signal"
+_INIT_SWITCH = "RM"
 _FREQ_STEP = 50
 
 
 class MainWindow(QMainWindow):
-    """Tesart Q-band MW bridge control: MW frequency, IF attenuators, switch mode.
+    """Tesart Q-band MW bridge control: MW frequency, TM and IF attenuators, switch mode.
 
     The frequency is shown as 2 * source + NCO (MHz) and published to bridge.param.
     """
@@ -102,6 +103,7 @@ class MainWindow(QMainWindow):
 
         self.Freq = spin(QSpinBox(), self.to_mw(self.src_min), self.to_mw(self.src_max),
                          self.to_mw(_INIT_SOURCE), 2 * _FREQ_STEP, " MHz", self.set_frequency)
+        self.Att_hpa = att_box(self.set_att_hpa)
         self.Att_if = [att_box(lambda value, pair=pair: self.set_att_if(pair)) for pair in range(len(_IF_PAIRS))]
 
         self.Switch = QComboBox()
@@ -120,8 +122,9 @@ class MainWindow(QMainWindow):
             self.buttons.append(btn)
         self.button_initialize = self.buttons[0]
 
-        rows = [(label("MW Frequency"), self.Freq), None]
-        rows += [(label(f"IF Attenuator {a}+{b}"), box) for (a, b), box in zip(_IF_PAIRS, self.Att_if)]
+        rows = [(label("MW Frequency"), self.Freq), None,
+                (label("TM Attenuator"), self.Att_hpa), None]
+        rows += [(label(text), box) for text, box in zip(_IF_LABELS, self.Att_if)]
         rows += [None, (label("Switch"), self.Switch), None]
 
         row = 0
@@ -210,6 +213,9 @@ class MainWindow(QMainWindow):
         box.blockSignals(False)
         return value
 
+    def set_att_hpa(self):
+        self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_att, self._att_value(self.Att_hpa))
+
     def set_att_if(self, pair):
         value = self._att_value(self.Att_if[pair])
         for path in _IF_PAIRS[pair]:
@@ -222,12 +228,13 @@ class MainWindow(QMainWindow):
                 return
 
     def initialize(self):
-        """Open IF 1+2 (0 dB), IF 3+4 at 18 dB, switch Signal, source 15000 MHz."""
+        """Close the TM attenuator, IF-TM 0 dB, IF-RM 18 dB, switch RM, source 15000 MHz."""
         if bridge_param.is_locked() or not self._connect():
             return
-        widgets = self.Att_if + [self.Switch, self.Freq]
+        widgets = [self.Att_hpa] + self.Att_if + [self.Switch, self.Freq]
         for widget in widgets:
             widget.blockSignals(True)
+        self.Att_hpa.setValue(_ATT[1])
         for box, value in zip(self.Att_if, _INIT_IF):
             box.setValue(value)
         self.Switch.setCurrentText(_INIT_SWITCH)
@@ -235,7 +242,7 @@ class MainWindow(QMainWindow):
         for widget in widgets:
             widget.blockSignals(False)
 
-        steps = [lambda pair=pair: self.set_att_if(pair) for pair in range(len(_IF_PAIRS))]
+        steps = [self.set_att_hpa] + [lambda pair=pair: self.set_att_if(pair) for pair in range(len(_IF_PAIRS))]
         for step in steps + [self.set_switch, self.set_frequency]:
             step()
             if self.bridge is None:
@@ -248,7 +255,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ bridge lock
     def _setters(self):
-        return [self.Freq] + self.Att_if + [self.Switch, self.button_initialize]
+        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.button_initialize]
 
     def _show_from_file(self):
         mw = bridge_param.current_frequency(0)
