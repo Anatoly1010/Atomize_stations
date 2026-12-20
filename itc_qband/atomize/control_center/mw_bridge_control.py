@@ -4,7 +4,7 @@
 import os
 import sys
 import configparser
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QDoubleSpinBox, QSpinBox, QComboBox, QPushButton, QGridLayout, QFrame
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QDoubleSpinBox, QSpinBox, QComboBox, QPushButton, QGridLayout, QFrame, QLineEdit
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import QEvent, Qt, QTimer
 from atomize.general_modules.gui_style import REFINED_STYLES
@@ -13,6 +13,7 @@ import atomize.main.local_config as lconf
 import atomize.device_modules.config.config_utils as cutil
 import atomize.device_modules.Tesart_Q_band_MW_bridge as tesart
 import atomize.control_center.bridge_param as bridge_param
+import atomize.control_center.detection_if as detection_if
 
 _LOCK_POLL_MS = 1000
 _ATT = (0.0, 31.5, 0.5)
@@ -26,9 +27,10 @@ _FREQ_STEP = 50
 
 
 class MainWindow(QMainWindow):
-    """Tesart Q-band MW bridge control: MW frequency, TM and IF attenuators, switch mode.
+    """Tesart Q-band MW bridge control: heterodyne frequency, TM and IF attenuators, switch mode.
 
-    The frequency is shown as 2 * source + NCO (MHz) and published to bridge.param.
+    Temporary: the box shows the heterodyne frequency 2 * source (MHz); bridge.param still gets 2 * source + NCO.
+    The MW Frequency row shows heterodyne + the DETECTION intermediate frequency of the AWG window.
     """
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -55,6 +57,11 @@ class MainWindow(QMainWindow):
         self.lock_timer = QTimer(self)
         self.lock_timer.timeout.connect(self.refresh_lock_state)
         self.lock_timer.start(_LOCK_POLL_MS)
+
+        self.mw_timer = QTimer(self)
+        self.mw_timer.timeout.connect(self.show_mw)
+        self.mw_timer.start(_LOCK_POLL_MS)
+        self.show_mw()
 
     def design(self):
         self.setObjectName("MainWindow")
@@ -101,8 +108,14 @@ class MainWindow(QMainWindow):
             box.setDecimals(1)
             return spin(box, _ATT[0], _ATT[1], _ATT[1], _ATT[2], " dB", func)
 
-        self.Freq = spin(QSpinBox(), self.to_mw(self.src_min), self.to_mw(self.src_max),
-                         self.to_mw(_INIT_SOURCE), 2 * _FREQ_STEP, " MHz", self.set_frequency)
+        self.Freq = spin(QSpinBox(), self.to_het(self.src_min), self.to_het(self.src_max),
+                         self.to_het(_INIT_SOURCE), 2 * _FREQ_STEP, " MHz", self.set_frequency)
+        self.Mw = QLineEdit("")
+        self.Mw.setReadOnly(True)
+        self.Mw.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.Mw.setFixedSize(130, 26)
+        self.Mw.setStyleSheet(REFINED_STYLES['LINEEDIT_STYLE'])
+        self.Mw.setToolTip("Heterodyne + DETECTION Intermediate Frequency of the AWG window")
         self.Att_hpa = att_box(self.set_att_hpa)
         self.Att_if = [att_box(lambda value, pair=pair: self.set_att_if(pair)) for pair in range(len(_IF_PAIRS))]
 
@@ -114,15 +127,15 @@ class MainWindow(QMainWindow):
         self.Switch.currentIndexChanged.connect(self.set_switch)
 
         self.buttons = []
-        for name, func in (("Connect", self.toggle_connection), ("Exit", self.quit)):
+        for name, func in (("Connect", self.toggle_connection), ("Status", self.status), ("Exit", self.quit)):
             btn = QPushButton(name)
             btn.setFixedSize(140, 40)
             btn.setStyleSheet(REFINED_STYLES['BUTTON_STYLE'])
             btn.clicked.connect(func)
             self.buttons.append(btn)
-        self.button_connection = self.buttons[0]
+        self.button_connection, self.button_status, self.button_exit = self.buttons
 
-        rows = [(label("MW Frequency"), self.Freq), None,
+        rows = [(label("Heterodyne Frequency"), self.Freq), (label("MW Frequency"), self.Mw), None,
                 (label("TM Attenuator"), self.Att_hpa), None]
         rows += [(label(text), box) for text, box in zip(_IF_LABELS, self.Att_if)]
         rows += [None, (label("Switch"), self.Switch), None]
@@ -152,14 +165,25 @@ class MainWindow(QMainWindow):
     def to_mw(self, source):
         return 2 * source + self.nco
 
-    def to_source(self, mw):
-        steps = round((mw - self.nco) / 2 / _FREQ_STEP)
+    def to_het(self, source):
+        return 2 * source
+
+    def to_source(self, het):
+        steps = round(het / 2 / _FREQ_STEP)
         return min(max(steps * _FREQ_STEP, self.src_min), self.src_max)
 
-    def _show_frequency(self, mw):
+    def _show_frequency(self, het):
         self.Freq.blockSignals(True)
-        self.Freq.setValue(mw)
+        self.Freq.setValue(het)
         self.Freq.blockSignals(False)
+        self.show_mw()
+
+    def show_mw(self):
+        """MW frequency = heterodyne + the DETECTION IF last set in the AWG window."""
+        if_mhz = detection_if.read()
+        text = "—" if if_mhz is None else f"{self.Freq.value() + if_mhz} MHz"
+        if self.Mw.text() != text:
+            self.Mw.setText(text)
 
     def _publish_frequency(self, mw):
         data = bridge_param.read()
@@ -213,10 +237,10 @@ class MainWindow(QMainWindow):
             return int(bridge.mw_bridge_synthesizer().split()[1])
 
         source = self.to_source(self.Freq.value())
-        self._show_frequency(self.to_mw(source))
+        self._show_frequency(self.to_het(source))
         ok, answer = self._send(set_and_read, source)
         if ok:
-            self._show_frequency(self.to_mw(answer))
+            self._show_frequency(self.to_het(answer))
             self._publish_frequency(self.to_mw(answer))
 
     def _att_value(self, box):
@@ -240,6 +264,12 @@ class MainWindow(QMainWindow):
             if not self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_switch, number, channel)[0]:
                 return
 
+    def status(self):
+        """Bridge temperature and error queue, printed in the main window."""
+        ok, answer = self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_telemetry)
+        if ok:
+            general.message(answer)
+
     def initialize(self):
         """Close the TM attenuator, IF-TM 0 dB, IF-RM 18 dB, switch RM, source 15000 MHz."""
         if bridge_param.is_locked() or not self._connect():
@@ -251,7 +281,7 @@ class MainWindow(QMainWindow):
         for box, value in zip(self.Att_if, _INIT_IF):
             box.setValue(value)
         self.Switch.setCurrentText(_INIT_SWITCH)
-        self.Freq.setValue(self.to_mw(_INIT_SOURCE))
+        self.Freq.setValue(self.to_het(_INIT_SOURCE))
         for widget in widgets:
             widget.blockSignals(False)
 
@@ -263,12 +293,12 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ bridge lock
     def _setters(self):
-        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.button_connection]
+        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.button_connection, self.button_status]
 
     def _show_from_file(self):
-        mw = bridge_param.current_frequency(0)
-        if self.Freq.minimum() <= mw <= self.Freq.maximum():
-            self._show_frequency(mw)
+        het = bridge_param.current_frequency(0) - self.nco
+        if self.Freq.minimum() <= het <= self.Freq.maximum():
+            self._show_frequency(het)
 
     def refresh_lock_state(self):
         locked = bridge_param.is_locked()

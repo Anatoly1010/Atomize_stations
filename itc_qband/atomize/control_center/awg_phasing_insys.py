@@ -3,6 +3,7 @@
 import os
 import re
 import sys
+import configparser
 from atomize.general_modules.gui_style import REFINED_STYLES, style_file_dialog
 from atomize.control_center.phasing_messages import PhasingMessagePanel
 import math
@@ -12,8 +13,8 @@ import tempfile
 import traceback
 import numpy as np
 from multiprocessing import Process, Pipe, parent_process
-from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QDoubleSpinBox, QSpinBox, QComboBox, QPushButton, QTextEdit, QGridLayout, QFrame, QCheckBox, QFileDialog, QVBoxLayout, QTabWidget, QScrollArea, QHBoxLayout, QPlainTextEdit, QProgressBar,  QTreeView, QHeaderView, QSizeGrip, QLineEdit, QFileIconProvider
-from PyQt6.QtGui import QIcon, QColor, QAction, QTextCursor
+from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QDoubleSpinBox, QSpinBox, QComboBox, QPushButton, QTextEdit, QGridLayout, QFrame, QCheckBox, QFileDialog, QVBoxLayout, QTabWidget, QScrollArea, QHBoxLayout, QPlainTextEdit, QProgressBar,  QTreeView, QHeaderView, QSizeGrip, QLineEdit, QFileIconProvider, QAbstractSpinBox
+from PyQt6.QtGui import QIcon, QColor, QAction, QTextCursor, QValidator
 from PyQt6.QtCore import Qt, QTimer
 import atomize.general_modules.general_functions as general
 import atomize.general_modules.csv_opener_saver as openfile
@@ -21,6 +22,7 @@ import atomize.general_modules.last_dir as ldir
 import atomize.control_center.field_param as field_param
 import atomize.control_center.temp_param as temp_param
 import atomize.control_center.bridge_param as bridge_param
+import atomize.control_center.detection_if as detection_if
 from atomize.control_center.time_log_spinbox import TimeLogSpinBox
 # Shared dark-theme styling; apply_app_style() pins this process to the Fusion
 # style so QComboBox / QSpinBox / QLineEdit render identically on Linux/Windows.
@@ -56,6 +58,61 @@ def points_from_ns( value, time_per_point ):
     the two cannot drift.
     """
     return int( float( value ) / time_per_point + 1e-9 )
+
+# Temporary: no minimum length for LASER pulses (was 1000 ns for Nd:YAG).
+_LASER_MIN_NS = 0
+
+
+def _if_reference():
+    """NCO frequency (MHz) from mw_config.ini: the reference of the Intermediate Frequency boxes."""
+    config = configparser.ConfigParser()
+    config.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mw_config.ini'))
+    return int(config['DEFAULT']['NCO_MHz'])
+
+
+class IFSpinBox(QSpinBox):
+    """Temporary: shows the AWG frequency f as the intermediate frequency ref - f (MHz).
+
+    value() stays the AWG frequency f; the arrows and the wheel move the shown value.
+    """
+    def __init__(self, ref, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.ref = ref
+
+    def _body(self, text):
+        return text.removesuffix(self.suffix()).strip()
+
+    def textFromValue(self, value):
+        return str(self.ref - value)
+
+    def valueFromText(self, text):
+        return self.ref - int(self._body(text))
+
+    def validate(self, text, pos):
+        body = self._body(text)
+        if body in ('', '-', '+'):
+            return QValidator.State.Intermediate, text, pos
+        try:
+            shown = int(body)
+        except ValueError:
+            return QValidator.State.Invalid, text, pos
+        if self.minimum() <= self.ref - shown <= self.maximum():
+            return QValidator.State.Acceptable, text, pos
+        return QValidator.State.Intermediate, text, pos
+
+    def stepBy(self, steps):
+        super().stepBy(-steps)
+
+    def stepEnabled(self):
+        flags = super().stepEnabled()
+        up, down = QAbstractSpinBox.StepEnabledFlag.StepUpEnabled, QAbstractSpinBox.StepEnabledFlag.StepDownEnabled
+        swapped = QAbstractSpinBox.StepEnabledFlag.StepNone
+        if flags & up:
+            swapped |= down
+        if flags & down:
+            swapped |= up
+        return swapped
+
 
 class MainWindow(QMainWindow):
     """
@@ -515,7 +572,7 @@ class MainWindow(QMainWindow):
         main_window_layout.addWidget(buttons_widget)
 
         # ---- Labels & Inputs ----
-        labels = [("Start", "label_1"), ("Length", "label_2"), ("Sigma", "label_3"), ("Start Increment", "label_4"), ("Length Increment", "label_5"), ("Frequency", "label_6"), ("Frequency Sweep", "label_7"), ("Amplitude", "label_8"), ("Type", "label_9"), ("Phase", "label_10"), ("Repetition Rate", "label_11"), ("Magnetic Field", "label_12"), ("Progress", "label_p1"), ("Start Increment 2", "label_si2")]
+        labels = [("Start", "label_1"), ("Length", "label_2"), ("Sigma", "label_3"), ("Start Increment", "label_4"), ("Length Increment", "label_5"), ("Intermediate Frequency", "label_6"), ("Frequency Sweep", "label_7"), ("Amplitude", "label_8"), ("Type", "label_9"), ("Phase", "label_10"), ("Repetition Rate", "label_11"), ("Magnetic Field", "label_12"), ("Progress", "label_p1"), ("Start Increment 2", "label_si2")]
 
         for name, attr_name in labels:
             lbl = QLabel(name)
@@ -603,6 +660,7 @@ class MainWindow(QMainWindow):
                     self.gridLayout.addWidget(lbl, 0, i)
 
 
+        if_ref = _if_reference()
         awg_pulses = [
             (QSpinBox, -625, 620, 50, 5, 0, " MHz", "_fr", "_freq"),
             (QSpinBox, -625, 620, 350, 5, 0, " MHz", "_sw", "wurst_sweep_cur_"),
@@ -615,7 +673,7 @@ class MainWindow(QMainWindow):
             self.gridLayout.addWidget(label_widget, j, 0)
 
             for i in range(1, 10):
-                spin_box = pulse_set[0]()
+                spin_box = IFSpinBox(if_ref) if pulse_set[7] == "_fr" else pulse_set[0]()
                 if isinstance(spin_box, QDoubleSpinBox):
                     spin_box.setRange(pulse_set[1], pulse_set[2])
                     spin_box.setStyleSheet(REFINED_STYLES['COMPACT_FIELD_STYLE'])
@@ -664,6 +722,10 @@ class MainWindow(QMainWindow):
                         spin_box.valueChanged.connect(lambda _, idx = i: self.link_source_changed(idx, "_fr"))
 
                 self.gridLayout.addWidget(spin_box, j, i)
+
+        # Temporary: the bridge window shows heterodyne + this DETECTION IF.
+        self.P1_fr.valueChanged.connect(self.publish_detection_if)
+        self.publish_detection_if()
 
         # ---- Separators ----
         def hline():
@@ -2614,6 +2676,13 @@ class MainWindow(QMainWindow):
     def stop_exp(self):
         self.dig_stop()
 
+    def publish_detection_if(self):
+        """Temporary: write the DETECTION intermediate frequency for the bridge window."""
+        try:
+            detection_if.write(self.P1_fr.ref - self.P1_fr.value())
+        except OSError:
+            pass
+
     def combo_laser_fun(self):
         """
         A function to set a default laser
@@ -2629,7 +2698,7 @@ class MainWindow(QMainWindow):
         self.schedule_live_apply()
 
     def _raise_laser_len_ndyag(self):
-        """Nd:YAG needs laser trigger pulses of at least 1000 ns: lengthen shorter LASER rows to the minimum."""
+        """Lengthen LASER rows shorter than _LASER_MIN_NS (Nd:YAG; 0 = no minimum, temporary)."""
         if getattr(self, 'combo_laser_num', 0) != 1:
             return
         changed = False
@@ -2637,7 +2706,7 @@ class MainWindow(QMainWindow):
         try:
             for i in range(2, 2 + getattr(self, 'laser_flag', 0)):
                 box = getattr(self, f'P{i}_len', None)
-                if box is not None and box.value() < 1000:
+                if box is not None and box.value() < _LASER_MIN_NS:
                     box.setValue(1001.6)
                     changed = True
         finally:
@@ -4698,8 +4767,8 @@ class Worker():
             for n, lr in enumerate(laser_rects, start=1):
                 if script_test and int(float(lr[1].split(' ')[0])) == 0:
                     raise ValueError(f"LASER_{n} pulse has zero length")
-                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < 1000:
-                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of 1000 ns")
+                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < _LASER_MIN_NS:
+                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of {_LASER_MIN_NS} ns")
                 pb.pulser_pulse(
                     name=f'L{n}',
                     channel=f'LASER_{n}',
@@ -5470,8 +5539,8 @@ class Worker():
             for n, lr in enumerate(laser_rects, start=1):
                 if script_test and int(float(lr[1].split(' ')[0])) == 0:
                     raise ValueError(f"LASER_{n} pulse has zero length")
-                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < 1000:
-                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of 1000 ns")
+                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < _LASER_MIN_NS:
+                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of {_LASER_MIN_NS} ns")
                 pb.pulser_pulse(
                     name=f'L{n}',
                     channel=f'LASER_{n}',
@@ -6044,8 +6113,8 @@ class Worker():
             for n, lr in enumerate(laser_rects, start=1):
                 if script_test and int(float(lr[1].split(' ')[0])) == 0:
                     raise ValueError(f"LASER_{n} pulse has zero length")
-                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < 1000:
-                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of 1000 ns")
+                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < _LASER_MIN_NS:
+                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of {_LASER_MIN_NS} ns")
                 pb.pulser_pulse(
                     name=f'L{n}',
                     channel=f'LASER_{n}',
@@ -6623,8 +6692,8 @@ class Worker():
             for n, lr in enumerate(laser_rects, start=1):
                 if script_test and int(float(lr[1].split(' ')[0])) == 0:
                     raise ValueError(f"LASER_{n} pulse has zero length")
-                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < 1000:
-                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of 1000 ns")
+                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < _LASER_MIN_NS:
+                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of {_LASER_MIN_NS} ns")
                 if script_test and lr[2] != '0.0 ns':
                     raise ValueError("Please remove Start Increments for all pulses")
                 pb.pulser_pulse(
@@ -7143,8 +7212,8 @@ class Worker():
             for n, lr in enumerate(laser_rects, start=1):
                 if script_test and int(float(lr[1].split(' ')[0])) == 0:
                     raise ValueError(f"LASER_{n} pulse has zero length")
-                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < 1000:
-                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of 1000 ns")
+                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < _LASER_MIN_NS:
+                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of {_LASER_MIN_NS} ns")
                 if f'L{n}' in name_list:
                     laser_delta_start = f"{self.round_to_closest( nonlinear_diff[0] * rel_shift[rs_idx], 3.2 )} ns"
                     rs_idx += 1
@@ -7653,8 +7722,8 @@ class Worker():
             for n, lr in enumerate(laser_rects, start=1):
                 if script_test and int(float(lr[1].split(' ')[0])) == 0:
                     raise ValueError(f"LASER_{n} pulse has zero length")
-                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < 1000:
-                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of 1000 ns")
+                if script_test and laser_num == 1 and float(lr[1].split(' ')[0]) < _LASER_MIN_NS:
+                    raise ValueError(f"LASER_{n} pulse is shorter than the Nd:YAG minimum of {_LASER_MIN_NS} ns")
                 pb.pulser_pulse(
                     name=f'L{n}',
                     channel=f'LASER_{n}',
