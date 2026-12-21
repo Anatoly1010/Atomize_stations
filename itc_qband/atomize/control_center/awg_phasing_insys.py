@@ -1321,7 +1321,7 @@ class MainWindow(QMainWindow):
         
         self.Quad_cor.setToolTip('Unchecked: Zero Order on the time trace, with Auto phase. Checked: orders 0–2 on the FFT after Points to Drop; Auto phase is disabled. First and Second Order affect only the FFT view.')
 
-        self.IQ_corr.setToolTip('Shift the preview by the DETECTION frequency. Phase Correction chooses the phase domain. For experiments, select integrated I/Q instead of full 2D data.')
+        self.IQ_corr.setToolTip('Checked: shift the preview by the DETECTION frequency. Unchecked: raw ADC data. Phase Correction chooses the phase domain. For experiments, select integrated I/Q instead of full 2D data.')
 
         self.Det_cor.setToolTip('Divide the echo spectrum by the resonator response of the AWG-tab Correction Model, for the FFT preview and saved 2D data. Boost capped by LIMIT/LOW.')
 
@@ -5173,11 +5173,13 @@ class Worker():
                     data_x = data[0].ravel()
                     data_y = data[1].ravel()
 
-                    if iq_cor == 1 or quad == 0:
-                        data_x, data_y = pb.digitizer_demodulate(data_x, data_y, iq_freq if iq_cor == 1 else 0,
+                    if iq_cor == 1:
+                        data_x, data_y = pb.digitizer_demodulate(data_x, data_y, iq_freq,
                             zero_order if quad == 0 else 0, 0, 0)
-                    else:
-                        pass
+                    elif quad == 0 and zero_order != 0:
+                        # raw ADC data: Zero Order only, no frequency shift
+                        rotated = (data_x + 1j * data_y) * np.exp(-1j * zero_order)
+                        data_x, data_y = rotated.real, rotated.imag
 
                     finite = np.isfinite(data_x).all() and np.isfinite(data_y).all()
                     if finite:
