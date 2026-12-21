@@ -23,6 +23,8 @@ _IF_LABELS = ("IF-TM Attenuator", "IF-RM Attenuator")
 _INIT_IF = (0.0, 18.0)
 _INIT_SOURCE = 15000
 _INIT_SWITCH = "RM"
+_REFERENCES = ("External", "Internal", "Auto")
+_INIT_REFERENCE = "Auto"
 _FREQ_STEP = 50
 
 
@@ -31,6 +33,7 @@ class MainWindow(QMainWindow):
 
     Temporary: the box shows the heterodyne frequency 2 * source (MHz); bridge.param still gets 2 * source + NCO.
     The MW Frequency row shows heterodyne + the DETECTION intermediate frequency of the AWG window.
+    Temporary: Reference Source box (External, Internal, Auto).
     """
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -119,12 +122,17 @@ class MainWindow(QMainWindow):
         self.Att_hpa = att_box(self.set_att_hpa)
         self.Att_if = [att_box(lambda value, pair=pair: self.set_att_if(pair)) for pair in range(len(_IF_PAIRS))]
 
-        self.Switch = QComboBox()
-        self.Switch.addItems(list(_SWITCH_MODES))
-        self.Switch.setCurrentText(_INIT_SWITCH)
-        self.Switch.setFixedSize(130, 26)
-        self.Switch.setStyleSheet(REFINED_STYLES['COMBO_STYLE'])
-        self.Switch.currentIndexChanged.connect(self.set_switch)
+        def combo(items, value, func):
+            box = QComboBox()
+            box.addItems(list(items))
+            box.setCurrentText(value)
+            box.setFixedSize(130, 26)
+            box.setStyleSheet(REFINED_STYLES['COMBO_STYLE'])
+            box.currentIndexChanged.connect(func)
+            return box
+
+        self.Reference = combo(_REFERENCES, _INIT_REFERENCE, self.set_reference)
+        self.Switch = combo(_SWITCH_MODES, _INIT_SWITCH, self.set_switch)
 
         self.buttons = []
         for name, func in (("Connect", self.toggle_connection), ("Status", self.status), ("Exit", self.quit)):
@@ -135,7 +143,8 @@ class MainWindow(QMainWindow):
             self.buttons.append(btn)
         self.button_connection, self.button_status, self.button_exit = self.buttons
 
-        rows = [(label("Heterodyne Frequency"), self.Freq), (label("MW Frequency"), self.Mw), None,
+        rows = [(label("Heterodyne Frequency"), self.Freq), (label("MW Frequency"), self.Mw),
+                (label("Reference Source"), self.Reference), None,
                 (label("TM Attenuator"), self.Att_hpa), None]
         rows += [(label(text), box) for text, box in zip(_IF_LABELS, self.Att_if)]
         rows += [None, (label("Switch"), self.Switch), None]
@@ -243,6 +252,9 @@ class MainWindow(QMainWindow):
             self._show_frequency(self.to_het(answer))
             self._publish_frequency(self.to_mw(answer))
 
+    def set_reference(self):
+        self._send(tesart.Tesart_Q_band_MW_bridge.mw_bridge_reference, self.Reference.currentText())
+
     def _att_value(self, box):
         value = round(box.value() / _ATT[2]) * _ATT[2]
         box.blockSignals(True)
@@ -271,29 +283,30 @@ class MainWindow(QMainWindow):
             general.message(answer)
 
     def initialize(self):
-        """Close the TM attenuator, IF-TM 0 dB, IF-RM 18 dB, switch RM, source 15000 MHz."""
+        """Close the TM attenuator, IF-TM 0 dB, IF-RM 18 dB, switch RM, reference Auto, source 15000 MHz."""
         if bridge_param.is_locked() or not self._connect():
             return
-        widgets = [self.Att_hpa] + self.Att_if + [self.Switch, self.Freq]
+        widgets = [self.Att_hpa] + self.Att_if + [self.Switch, self.Reference, self.Freq]
         for widget in widgets:
             widget.blockSignals(True)
         self.Att_hpa.setValue(_ATT[1])
         for box, value in zip(self.Att_if, _INIT_IF):
             box.setValue(value)
         self.Switch.setCurrentText(_INIT_SWITCH)
+        self.Reference.setCurrentText(_INIT_REFERENCE)
         self.Freq.setValue(self.to_het(_INIT_SOURCE))
         for widget in widgets:
             widget.blockSignals(False)
 
         steps = [self.set_att_hpa] + [lambda pair=pair: self.set_att_if(pair) for pair in range(len(_IF_PAIRS))]
-        for step in steps + [self.set_switch, self.set_frequency]:
+        for step in steps + [self.set_switch, self.set_reference, self.set_frequency]:
             step()
             if self.bridge is None:
                 return
 
     # ------------------------------------------------------------ bridge lock
     def _setters(self):
-        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.button_connection, self.button_status]
+        return [self.Freq, self.Att_hpa] + self.Att_if + [self.Switch, self.Reference, self.button_connection, self.button_status]
 
     def _show_from_file(self):
         het = bridge_param.current_frequency(0) - self.nco
