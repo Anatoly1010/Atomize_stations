@@ -82,10 +82,10 @@ class MainWindow(QMainWindow):
 
 
         # ---- Boxes ----
-        double_boxes = [(QDoubleSpinBox, "box_st_field", "cur_start_field", self.st_field, 0, 15000, 3000, 1, 1, " G"),
-                      (QDoubleSpinBox, "box_end_field", "cur_end_field", self.end_field, 0, 15000, 4000, 1, 1, " G"),
+        double_boxes = [(QDoubleSpinBox, "box_st_field", "cur_start_field", self.st_field, 0, 9000, 3000, 1, 1, " G"),
+                      (QDoubleSpinBox, "box_end_field", "cur_end_field", self.end_field, 0, 9000, 4000, 1, 1, " G"),
                       (QDoubleSpinBox, "box_step_field", "cur_step", self.step_field, 0.01, 50, 0.5, 0.1, 2, " G"),
-                      (QDoubleSpinBox, "box_off_res_field", "cur_offres_field", self.offres_field, 0, 15000, 500, 1, 1, " G"),
+                      (QDoubleSpinBox, "box_off_res_field", "cur_offres_field", self.offres_field, 0, 9000, 500, 1, 1, " G"),
                       (QSpinBox, "box_ave", "cur_ave", self.ave, 2, 2000, 10, 1, 0, ""),
                       (QSpinBox, "box_ave_offres", "cur_ave_offres", self.ave_offres, 2, 2000, 10, 1, 0, ""),
                       (QSpinBox, "box_scan", "cur_scan", self.scan, 1, 100, 1, 1, 0, "")
@@ -288,7 +288,7 @@ class MainWindow(QMainWindow):
         for row, (text, value) in enumerate((('Half-Field Start', 1600), ('Half-Field End', 1800), ('Half-Field Step', 2)), 4):
             box = QDoubleSpinBox()
             box.setDecimals(2 if row == 6 else 1)
-            box.setRange(0.01 if row == 6 else 0, 50 if row == 6 else 15000)
+            box.setRange(0.01 if row == 6 else 0, 50 if row == 6 else 9000)
             box.setValue(value)
             box.setSuffix(' G')
             box.setFixedSize(130, 26)
@@ -1488,9 +1488,8 @@ class Worker():
             import atomize.general_modules.general_functions as general
             import atomize.device_modules.Keysight_2000_Xseries as key
             import atomize.device_modules.Keysight_2000_Xseries_2 as key2
-            import atomize.device_modules.BH_15 as itc
+            import atomize.device_modules.ITC_FC as itc
             import pyqtgraph as pg
-            #import atomize.device_modules.ITC_FC as itc
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.Agilent_53131a as ag
             import atomize.general_modules.csv_opener_saver as openfile
@@ -1502,8 +1501,7 @@ class Worker():
             ls335 = ls.Lakeshore_335()
             a2012 = key.Keysight_2000_Xseries()
             a2012.oscilloscope_timeout('5 s')
-            #bh15 = itc.ITC_FC()
-            bh15 = itc.BH_15()
+            itc_fc = itc.ITC_FC()
             
             ag53131a.freq_counter_digits(8)
             ag53131a.freq_counter_stop_mode('Digits')
@@ -1556,13 +1554,13 @@ class Worker():
                 lengths = [real_length] if p9 == 1 else [real_length, real_length_2]
                 steps = [t_step] if p9 == 1 else [t_step, t_step_2]
                 resolutions = [t_res] if p9 == 1 else [t_res, t_res_2]
-                acquire(self, conn, general, file_handler, bh15, scopes, ls335, ag53131a,
+                acquire(self, conn, general, file_handler, itc_fc, scopes, ls335, ag53131a,
                         resolutions, lengths, steps, (p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12),
                         test_mode=self.testing_two_fields)
                 return
 
             # parameters for initial initialization
-            field = 100
+            field = p1
             START_FIELD = p4
             END_FIELD = p3
             FIELD_STEP = p5
@@ -1571,7 +1569,7 @@ class Worker():
             SCANS = p7
             points = int( (END_FIELD - START_FIELD) / FIELD_STEP ) + 1
 
-            #bh15.magnet_setup( 100, FIELD_STEP)
+            #itc_fc.magnet_setup( 100, FIELD_STEP)
 
             if p9 == 1:
                 data = np.zeros( (2, real_length, points + 1) )
@@ -1637,7 +1635,7 @@ class Worker():
             while self.command != 'exit':
                 # Start of experiment
                 while field < OFFRES_FIELD:
-                    field = bh15.magnet_field( field + initialization_step)
+                    field = itc_fc.magnet_field( field + initialization_step)
                     field = field + initialization_step
                     general.wait('30 ms')
 
@@ -1770,7 +1768,7 @@ class Worker():
                     if self.command == 'exit':
                         break
 
-                    field = bh15.magnet_field( OFFRES_FIELD )
+                    field = itc_fc.magnet_field( OFFRES_FIELD )
                     field = OFFRES_FIELD
 
                     general.wait('4000 ms')
@@ -1821,11 +1819,11 @@ class Worker():
                         data_2[1, :, :] = ( data_2[1, :, :] - data_2[1, 0, :] )
 
                     while field < START_FIELD:
-                        field = bh15.magnet_field( field + initialization_step)
+                        field = itc_fc.magnet_field( field + initialization_step)
                         general.wait('30 ms')
                         field = field + initialization_step
 
-                    field = bh15.magnet_field( START_FIELD )
+                    field = itc_fc.magnet_field( START_FIELD )
                     field = START_FIELD
 
                     general.wait('4000 ms')
@@ -1852,7 +1850,7 @@ class Worker():
                             break
 
                         field_next = round( (FIELD_STEP + field), 3 )
-                        bh15.magnet_field(field_next)
+                        itc_fc.magnet_field(field_next)
 
 
                         ##ch_time = np.random.randint(250, 500, 1)
@@ -1926,7 +1924,7 @@ class Worker():
                     if p12 == 1:
 
                         field = round( (-FIELD_STEP + field), 3 )
-                        bh15.magnet_field(field)
+                        itc_fc.magnet_field(field)
 
                         while i > 0:
                             
@@ -1941,7 +1939,7 @@ class Worker():
 
                             if i > 0:
                                 field_next = round( (-FIELD_STEP + field), 3 )
-                                bh15.magnet_field(field_next)
+                                itc_fc.magnet_field(field_next)
                             else:
                                 field_next = field
 
@@ -2007,11 +2005,11 @@ class Worker():
 
                     if j != SCANS:
                         while field > OFFRES_FIELD:
-                            field = bh15.magnet_field( field - initialization_step)
+                            field = itc_fc.magnet_field( field - initialization_step)
                             field = field - initialization_step
                             general.wait('30 ms')
                     
-                        field = bh15.magnet_field( OFFRES_FIELD )
+                        field = itc_fc.magnet_field( OFFRES_FIELD )
                         field = OFFRES_FIELD
                     
                     if p9 == 1 and p11 == 1 and p12 == 0:
@@ -2159,9 +2157,9 @@ class Worker():
                     file_handler.save_data(file_save_3, np.transpose( data[2, :, :] ), header = header, axes = axes_2d, axes_units = axes_units_2d)
 
                 while field > OFFRES_FIELD:
-                    field = bh15.magnet_field( field - initialization_step)
+                    field = itc_fc.magnet_field( field - initialization_step)
                     field = field - initialization_step
-                field = bh15.magnet_field( OFFRES_FIELD )
+                field = itc_fc.magnet_field( OFFRES_FIELD )
                 field = OFFRES_FIELD
 
                 conn.send( ('', f'Script {p2} finished') )
@@ -2193,9 +2191,8 @@ class Worker():
             general.test_flag = 'test'
             import atomize.device_modules.Keysight_2000_Xseries as key
             import atomize.device_modules.Keysight_2000_Xseries_2 as key2
-            import atomize.device_modules.BH_15 as itc
+            import atomize.device_modules.ITC_FC as itc
             import pyqtgraph as pg
-            #import atomize.device_modules.ITC_FC as itc
             import atomize.device_modules.Lakeshore_335 as ls
             import atomize.device_modules.Agilent_53131a as ag
             import atomize.general_modules.csv_opener_saver as openfile
@@ -2207,8 +2204,7 @@ class Worker():
             ls335 = ls.Lakeshore_335()
             a2012 = key.Keysight_2000_Xseries()
             a2012.oscilloscope_timeout('5 s')
-            #bh15 = itc.ITC_FC()
-            bh15 = itc.BH_15()
+            itc_fc = itc.ITC_FC()
             
             ag53131a.freq_counter_digits(8)
             ag53131a.freq_counter_stop_mode('Digits')
@@ -2257,7 +2253,7 @@ class Worker():
                 t_step_2 = float(f"{pg.siEval(t_res_2):.4g}")
 
             # parameters for initial initialization
-            field = 100
+            field = p1
             START_FIELD = p4
             END_FIELD = p3
             FIELD_STEP = p5
@@ -2266,7 +2262,7 @@ class Worker():
             SCANS = p7
             points = int( (END_FIELD - START_FIELD) / FIELD_STEP ) + 1
 
-            #bh15.magnet_setup( 100, FIELD_STEP)
+            #itc_fc.magnet_setup( 100, FIELD_STEP)
 
             if p9 == 1:
                 data = np.zeros( (2, real_length, points + 1) )
@@ -2320,7 +2316,7 @@ class Worker():
             while self.command != 'exit':
                 # Start of experiment
                 while field < OFFRES_FIELD:
-                    field = bh15.magnet_field( field + initialization_step)
+                    field = itc_fc.magnet_field( field + initialization_step)
                     field = field + initialization_step
                     general.wait('30 ms')
 
@@ -2453,7 +2449,7 @@ class Worker():
                     if self.command == 'exit':
                         break
 
-                    field = bh15.magnet_field( OFFRES_FIELD )
+                    field = itc_fc.magnet_field( OFFRES_FIELD )
                     field = OFFRES_FIELD
 
                     general.wait('4000 ms')
@@ -2504,11 +2500,11 @@ class Worker():
                         data_2[1, :, :] = ( data_2[1, :, :] - data_2[1, 0, :] )
 
                     while field < START_FIELD:
-                        field = bh15.magnet_field( field + initialization_step)
+                        field = itc_fc.magnet_field( field + initialization_step)
                         general.wait('30 ms')
                         field = field + initialization_step
 
-                    field = bh15.magnet_field( START_FIELD )
+                    field = itc_fc.magnet_field( START_FIELD )
                     field = START_FIELD
 
                     general.wait('4000 ms')
@@ -2535,7 +2531,7 @@ class Worker():
                             break
 
                         field_next = round( (FIELD_STEP + field), 3 )
-                        bh15.magnet_field(field_next)
+                        itc_fc.magnet_field(field_next)
 
 
                         ##ch_time = np.random.randint(250, 500, 1)
@@ -2609,7 +2605,7 @@ class Worker():
                     if p12 == 1:
 
                         field = round( (-FIELD_STEP + field), 3 )
-                        bh15.magnet_field(field)
+                        itc_fc.magnet_field(field)
 
                         while i > 0:
                             
@@ -2624,7 +2620,7 @@ class Worker():
 
                             if i > 0:
                                 field_next = round( (-FIELD_STEP + field), 3 )
-                                bh15.magnet_field(field_next)
+                                itc_fc.magnet_field(field_next)
                             else:
                                 field_next = field
 
@@ -2690,11 +2686,11 @@ class Worker():
 
                     if j != SCANS:
                         while field > OFFRES_FIELD:
-                            field = bh15.magnet_field( field - initialization_step)
+                            field = itc_fc.magnet_field( field - initialization_step)
                             field = field - initialization_step
                             general.wait('30 ms')
                     
-                        field = bh15.magnet_field( OFFRES_FIELD )
+                        field = itc_fc.magnet_field( OFFRES_FIELD )
                         field = OFFRES_FIELD
                     
                     #if p9 == 1 and p11 == 1 and p12 == 0:
@@ -2836,9 +2832,9 @@ class Worker():
                     #file_handler.save_data(file_save_3, np.transpose( data[2, :, :] ), header = header)
 
                 while field > OFFRES_FIELD:
-                    field = bh15.magnet_field( field - initialization_step)
+                    field = itc_fc.magnet_field( field - initialization_step)
                     field = field - initialization_step
-                field = bh15.magnet_field( OFFRES_FIELD )
+                field = itc_fc.magnet_field( OFFRES_FIELD )
                 field = OFFRES_FIELD
 
                 conn.send( ('test', f'Script {p2} finished') )

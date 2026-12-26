@@ -279,8 +279,8 @@ def test_native_preflight_checks_both_ranges_without_io(monkeypatch, tmp_path, n
     monkeypatch.setattr(general, '_plotter', forbidden)
     monkeypatch.setattr(Saver_Opener, 'save_data', forbidden)
     monkeypatch.setattr(Saver_Opener, 'save_header', forbidden)
-    magnet_module = importlib.import_module('atomize.device_modules.BH_15')
-    set_field = magnet_module.BH_15.magnet_field
+    magnet_module = importlib.import_module('atomize.device_modules.ITC_FC')
+    set_field = magnet_module.ITC_FC.magnet_field
     current = [100]
     records = {}
 
@@ -290,7 +290,7 @@ def test_native_preflight_checks_both_ranges_without_io(monkeypatch, tmp_path, n
             current[0] = values[0]
         return result
 
-    monkeypatch.setattr(magnet_module.BH_15, 'magnet_field', field)
+    monkeypatch.setattr(magnet_module.ITC_FC, 'magnet_field', field)
     for name in ('Keysight_2000_Xseries', 'Keysight_2000_Xseries_2'):
         module = importlib.import_module('atomize.device_modules.' + name)
         cls = module.Keysight_2000_Xseries
@@ -315,3 +315,24 @@ def test_native_preflight_checks_both_ranges_without_io(monkeypatch, tmp_path, n
     expected = [100] + half + (half[::-1] if reverse else []) + main + (main[::-1] if reverse else [])
     assert len(records) == (1 if num_osc == 1 else 2)
     assert all(values == expected for values in records.values())
+
+
+@pytest.mark.parametrize('half_field', [False, True])
+def test_field_starts_at_off_resonance(monkeypatch, half_field):
+    """The magnet must not drop to a low field before the sweep."""
+    import atomize.general_modules.general_functions as general
+    from atomize.device_modules.ITC_FC import ITC_FC
+
+    monkeypatch.setattr(sys, 'argv', ['', 'test'])
+    monkeypatch.setattr(general, 'test_flag', general.test_flag)
+    fields = []
+    set_field = ITC_FC.magnet_field
+    monkeypatch.setattr(ITC_FC, 'magnet_field', lambda device, *value: fields.extend(value) or set_field(device, *value))
+    worker = Worker()
+    worker.half_field = (3410, 3412, 1)
+    conn = Connection()
+    check = worker.exp_test_two_fields if half_field else worker.exp_test
+    check(conn, 3400, 'Start', 3428, 3420, 1, 10, 1, 10, 1, 'CH2', 1, 0)
+    assert conn.sent[0][0] == 'test', conn.sent
+    assert fields[0] == 3400 and {3420, 3428} <= set(fields)
+    assert min(fields) >= 3400 - 10

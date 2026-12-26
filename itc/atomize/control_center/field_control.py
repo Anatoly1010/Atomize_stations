@@ -319,7 +319,7 @@ class MainWindow(QMainWindow):
             self.box_ini.setValue(self.initialization_step)
             self.box_ini.blockSignals(False)
             return
-        self.initialization_step = int( self.box_ini.value() )
+        self.initialization_step = self.box_ini.value()
 
     def set_field(self):
         """

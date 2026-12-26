@@ -6,8 +6,7 @@ import sys
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, QEventLoop, QTimer, QEvent
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QDoubleSpinBox, QSpinBox, QPushButton, QGridLayout, QHBoxLayout, QFrame
-#import atomize.device_modules.ITC_FC as itc
-import atomize.device_modules.BH_15 as itc
+import atomize.device_modules.ITC_FC as itc
 import atomize.general_modules.general_functions as general
 import atomize.control_center.field_param as field_param
 from atomize.general_modules.gui_style import REFINED_THEME, REFINED_STYLES
@@ -22,9 +21,9 @@ class MainWindow(QMainWindow):
         """
         super(MainWindow, self).__init__(*args, **kwargs)
 
-        # The window must open even when the magnet PSU / BH-15 is powered off or
-        # the GPIB bus is down. Connecting is deferred to _try_connect(), which
-        # swallows the SystemExit / exception the module raises on a dead bus and
+        # The window must open even when the USB adapter of the field controller
+        # is missing. Connecting is deferred to _try_connect(), which
+        # swallows the SystemExit / exception the module raises on a dead port and
         # leaves us in an "offline" mode with a Reconnect button.
         self.itc_fc = None
         self.device_ok = False
@@ -85,7 +84,7 @@ class MainWindow(QMainWindow):
         self.label_lock.setStyleSheet(REFINED_STYLES['HINT_STYLE'])
 
         # ---- Boxes ----
-        double_boxes = [(QDoubleSpinBox, "Set_point", "field", self.set_field, 0, 15100, 0, 0.5, 2, " G"), 
+        double_boxes = [(QDoubleSpinBox, "Set_point", "field", self.set_field, 0, 9000, 0, 0.5, 2, " G"), 
                         (QDoubleSpinBox, "box_ini", "initialization_step", self.set_ini, 0.1, 100, 10, 1, 1, " G")
                         ]
 
@@ -191,11 +190,11 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------- connection mgmt
     def _try_connect(self):
-        """Open the BH-15 magnet controller. Never raises: the module sys.exit()s
-        (SystemExit) or throws when the GPIB bus / magnet PSU is down; swallow it
-        and stay offline."""
+        """Open the ITC field controller. Never raises: the module sys.exit()s
+        (SystemExit) or throws when the serial port is missing; swallow it and
+        stay offline."""
         try:
-            self.itc_fc = itc.BH_15()
+            self.itc_fc = itc.ITC_FC()
             self.device_ok = getattr(self.itc_fc, 'status_flag', 1) == 1
         except SystemExit:
             self.itc_fc = None
@@ -319,7 +318,7 @@ class MainWindow(QMainWindow):
             self.box_ini.setValue(self.initialization_step)
             self.box_ini.blockSignals(False)
             return
-        self.initialization_step = int( self.box_ini.value() )
+        self.initialization_step = self.box_ini.value()
 
     def set_field(self):
         """
@@ -352,7 +351,7 @@ class MainWindow(QMainWindow):
         
         if self.cur_field < self.field:
             while self.cur_field < self.field:
-                self.cur_field = self.itc_fc.magnet_field( self.cur_field + self.initialization_step )
+                self.cur_field = self.itc_fc.magnet_field( min( self.cur_field + self.initialization_step, self.field ) )
                 self.Set_point.blockSignals(True)
                 self.Set_point.setValue(self.cur_field)
                 self.Set_point.blockSignals(False)
@@ -370,7 +369,7 @@ class MainWindow(QMainWindow):
             self.Set_point.blockSignals(False)
         else:
             while self.cur_field > self.field:
-                self.cur_field = self.itc_fc.magnet_field( self.cur_field - self.initialization_step )
+                self.cur_field = self.itc_fc.magnet_field( max( self.cur_field - self.initialization_step, self.field ) )
                 self.Set_point.blockSignals(True)
                 self.Set_point.setValue(self.cur_field)
                 self.Set_point.blockSignals(False)

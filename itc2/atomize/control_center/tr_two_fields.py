@@ -10,8 +10,8 @@ import numpy as np
 def field_axis(start, end, step):
     if not all(math.isfinite(value) for value in (start, end, step)):
         raise ValueError('Field parameters must be finite.')
-    if not 0 <= start <= end <= 15000 or step <= 0:
-        raise ValueError('Use 0 ≤ Start ≤ End ≤ 15000 G and Step > 0.')
+    if not 0 <= start <= end <= 9000 or step <= 0:
+        raise ValueError('Use 0 ≤ Start ≤ End ≤ 9000 G and Step > 0.')
     count = math.floor((end - start) / step + 1e-8) + 1
     return np.round(start + np.arange(count) * step, 3)
 
@@ -29,7 +29,7 @@ def acquire(worker, conn, general, saver, magnet, scopes, temperature, counter,
     counts = [np.zeros(len(axis), dtype=int) for axis in axes]
     background = [np.zeros((2 if num_osc == 3 and scope == 0 else 1, length))
                   for scope, length in enumerate(lengths)]
-    field = 100.0
+    field = float(off)
     magnet.magnet_setup(field, min(region[2] for region in ranges))
     completed = 0
     measured = 0
