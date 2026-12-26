@@ -5,7 +5,7 @@ Offline simulator of the ITC spectrometer for teaching.
 
 The control windows and the Insys_FPGA module run unchanged; only the devices
 behind them are replaced. The mode is chosen by the environment variable
-ATOMIZE_SIMULATOR, which holds the sample name and is set by the Simulator box
+ATOMIZE_SIMULATOR, which holds the sample name and is set by the Simulator panel
 of the main window. station.py calls install() in every process.
 """
 import importlib.util
@@ -13,6 +13,7 @@ import os
 import sys
 
 VARIABLE = 'ATOMIZE_SIMULATOR'
+RESONATOR_VARIABLE = 'ATOMIZE_SIMULATOR_RESONATOR'
 _DEVICES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'device_modules')
 
 

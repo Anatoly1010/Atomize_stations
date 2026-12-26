@@ -24,8 +24,10 @@ ATTENUATION = 16.0           # dB, channel attenuator at which B1_FULL is reache
 FIELD_OFFSET = 6.5           # G, real minus set field
 RECEIVER_PHASE = np.exp(2.2j)
 NOISE = 20.0                 # mV per sample and shot
+PROTECTED_NOISE = 3.0        # mV, the same behind the closed protection
 TRANSIENT = 40.0             # mV, end of the receiver protection
-LEAKAGE = 15.0               # mV, full-power pulse through the protection
+LEAKAGE = 40.0               # mV, full-power pulse through the protection
+RINGING = 20e3               # mV, full-power pulse without the protection
 ADC_UNIT = 1500 / 32768      # mV
 ADC_LIMIT = 8191
 HEADER = -1437269761
@@ -43,7 +45,7 @@ _FUNCTIONS = (
 class Card:
 
     def __init__(self, sample):
-        self.sample = spins.Sample(sample)
+        self.sample = spins.make_sample(sample)
         self.noise = np.random.default_rng()
         self.channels = {}
         self.buffer_bytes = 1024 * 1024
@@ -147,7 +149,7 @@ class Card:
         packet = np.zeros(8 + 2 * signal.size, dtype=np.int32)
         packet[0], packet[2] = HEADER, pack['nid']
         data = shots * signal.view(float) \
-            + np.sqrt(shots) * NOISE * pack['gain'] * self.noise.standard_normal(2 * signal.size, dtype=np.float32)
+            + np.sqrt(shots) * pack['noise'] * self.noise.standard_normal(2 * signal.size, dtype=np.float32)
         packet[8:] = np.clip(np.round(data / ADC_UNIT), -ADC_LIMIT * shots, ADC_LIMIT * shots)
         self.stream.append(packet)
         self.stream_size += packet.size
@@ -217,14 +219,20 @@ class Card:
 
         times = start + spins.ADC_STEP * np.arange(points)
         transient = np.zeros(points)
+        leak = np.full(points, RINGING / B1_FULL)
+        noise = np.full(points, NOISE)
         for begin, end in self._gates(pack, 'LNA_PROTECT') * TICK:
-            signal[(times >= begin) & (times < end)] = 0
+            closed = (times >= begin) & (times < end)
+            signal[closed] = 0
+            leak[closed] = LEAKAGE / B1_FULL
+            noise[closed] = PROTECTED_NOISE
             after = times >= end
             transient[after] += TRANSIENT * np.exp(-(times[after] - end) / 12)
         for begin, wave in pulses:
             place = ((times - begin) / spins.DAC_STEP).astype(int)
             inside = (times >= begin) & (place < wave.size)
-            signal[inside] += LEAKAGE / B1_FULL * wave[place[inside]]
+            signal[inside] += leak[inside] * wave[place[inside]]
         pack['gain'] = 10 ** (-(setting['att1_prm'] + setting['att2_prm']) / 20)
+        pack['noise'] = pack['gain'] * np.repeat(noise, 2)
         turn = RECEIVER_PHASE * np.exp(1j * np.deg2rad(setting['fv_prm']))
         return pack['gain'] * (signal * turn + transient)

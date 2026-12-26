@@ -1,5 +1,7 @@
 """Simulated spectrometer: spin response and the devices behind the control windows."""
 import importlib
+import os
+import subprocess
 import sys
 
 import numpy as np
@@ -9,7 +11,7 @@ import atomize.control_center.bridge_param as bridge_param
 import atomize.control_center.temp_param as temp_param
 import atomize.device_modules as devices
 from atomize import simulator
-from atomize.simulator import bridge, spins
+from atomize.simulator import bridge, card, spins
 
 LO, IF = 9720.0, 50.0
 FIELD = (LO - IF) / (spins.BOHR * 2.0028)
@@ -75,3 +77,40 @@ def test_temperature_follows_the_set_point(simulated):
     assert controller.tc_setpoint() == controller.tc_temperature('B') == 50
     controller.tc_heater_range('5 W')
     assert controller.tc_heater_range() == '5 W'
+
+
+def test_ringing_follows_the_resonator():
+    script = ('import numpy as np\nfrom atomize.simulator import spins\n'
+              'tail = abs(spins.fill_resonator(np.ones(40), spins.RESONATOR))[40 + 34]\nprint(tail)')
+    tails = []
+    for name in spins.RESONATORS:
+        environment = dict(os.environ, **{simulator.RESONATOR_VARIABLE: name})
+        output = subprocess.run([sys.executable, '-c', script], env=environment, capture_output=True, text=True)
+        tails.append(float(output.stdout.split()[-1]))
+    assert tails[0] < 2e-4 and tails[1] > 50 * tails[0]
+
+
+def test_nuclear_sample_without_coupling_is_the_plain_line():
+    plain, nuclear = spins.make_sample('Coal'), spins.make_sample('Coal with 13C (ESEEM)')
+    nuclear.secular, nuclear.pseudosecular = 0 * nuclear.secular, 0 * nuclear.pseudosecular
+    signals = [echo(sample, 300)[1] - echo(sample, 300, np.pi)[1] for sample in (plain, nuclear)]
+    assert abs(signals[0] - signals[1]).max() < 0.01 * abs(signals[0]).max()
+
+
+def test_protection_lowers_the_noise_and_shows_the_pulse():
+    simulated_card = card.Card('Coal')
+    simulated_card.channels = {'TRIGGER_AWG': 0, 'MW': 1, '-X': 2, '+Y': 3, 'DETECTION': 4, 'LNA_PROTECT': 5}
+    detection, protection, pulse = 1 << 4, 1 << 5, 1 << 1
+    setting = {'frequency': spins.RESONATOR, 'vane': 0.0, 'att1_prd': 16.0, 'att2_prd': 16.0,
+               'fv_ctrl': 0.0, 'fv_prm': 0.0, 'att1_prm': 0.0, 'att2_prm': 0.0}
+    pack = {'words': np.array([0, protection, protection | pulse, protection, 0, detection, 0]),
+            'ticks': np.array([200, 20, 10, 20, 41, 50, 10000]), 'dac': np.zeros((0, 4)),
+            'window': 100, 'shots': 1, 'field': 100.0, 'bridge': setting}
+    levels = []
+    for vane in (0.0, 20.0):
+        setting['vane'] = vane
+        signal = simulated_card._digitize(pack)
+        levels.append(abs(signal[pack['noise'][::2] == card.PROTECTED_NOISE]).max())
+    assert levels[0] == pytest.approx(card.LEAKAGE, rel=0.05)
+    assert levels[0] == pytest.approx(10 * levels[1], rel=0.01)
+    assert set(pack['noise']) == {card.PROTECTED_NOISE, card.NOISE}

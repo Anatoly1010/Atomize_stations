@@ -17,8 +17,6 @@ from atomize.general_modules.gui_style import apply_app_style, REFINED_THEME, RE
 import atomize.general_modules.last_dir as ldir
 from atomize.general_modules import insys_status
 import atomize.main.local_config as lconf
-from atomize import simulator
-from atomize.simulator.spins import SAMPLES
 os.environ["QT_AUTO_SCREEN_SCALE_FACTOR"] = "1"
 
 ###
@@ -480,8 +478,6 @@ class MainExtended(MainWindow):
                 button.clicked.connect(callback)
                 layout.addWidget(button)
             layout.addStretch()
-            if heading == "Instrument controls":
-                self.add_simulator_box(layout)
             grid.addWidget(panel, 0, column)
             grid.setColumnStretch(column, 1)
         main_layout.addLayout(grid)
@@ -495,6 +491,12 @@ class MainExtended(MainWindow):
         self.checkTests.setStyleSheet(REFINED_STYLES['CHECKBOX_STYLE'])
         self.checkTests.setChecked(True)
         self.protocol_launcher.options_layout.addWidget(self.checkTests)
+
+        from atomize.main.simulator_panel import SimulatorPanel
+        self.simulator_panel = SimulatorPanel(self)
+        self.simulator_panel.log.connect(self.text_errors.appendPlainText)
+        self.simulator_panel.environment_changed.connect(self.set_simulator)
+        main_layout.addWidget(self.simulator_panel)
         main_layout.addStretch()
 
         bottom_label = QLabel("Version 0.6.0; 18/11/2026")
@@ -664,39 +666,13 @@ class MainExtended(MainWindow):
         self.process_t2.start()
     ###unused
 
-    def add_simulator_box(self, layout):
+    def set_simulator(self, environment):
         """
-        Choice of the simulated sample at the bottom of a launcher panel.
+        Open the next control windows with the simulated or the real devices.
         """
-        self.simulator_label = QLabel("Simulator")
-        self.simulator_label.setStyleSheet(REFINED_STYLES['SECTION_HEADING_STYLE'])
-        self.simulator_box = QComboBox()
-        self.simulator_box.addItems(['Off', *SAMPLES])
-        self.simulator_box.setMinimumSize(208, 42)
-        self.simulator_box.setStyleSheet(REFINED_STYLES['COMBO_STYLE'])
-        self.simulator_box.setEnabled(simulator.allowed())
-        self.simulator_box.currentTextChanged.connect(self.set_simulator)
-        layout.addWidget(self.simulator_label)
-        layout.addSpacing(4)
-        layout.addWidget(self.simulator_box)
-
-    def set_simulator(self, sample):
-        """
-        Open the next control windows with the simulated spectrometer and this sample.
-        """
-        environment = QtCore.QProcessEnvironment.systemEnvironment()
-        on = sample != 'Off'
-        if on:
-            environment.insert(simulator.VARIABLE, sample)
         for process in (self.process_phasing, self.process_awg_phasing, self.process_mw,
                         self.process_temp, self.process_field):
             process.setProcessEnvironment(environment)
-        self.simulator_label.setText('Simulator is on' if on else 'Simulator')
-        self.simulator_label.setStyleSheet(
-            REFINED_STYLES['SECTION_HEADING_STYLE'] + ('QLabel { color: rgb(%d, %d, %d); }' % REFINED_THEME.accent if on else ''))
-        self.text_errors.appendPlainText(
-            f'Simulator: {sample}. RECT, AWG, bridge, temperature and field windows opened from now on use it; reopen the open ones.'
-            if on else 'Simulator is off. Reopen the simulated windows.')
 
     def start_rect_phasing(self, preset=None):
         """
