@@ -8,6 +8,8 @@ The windows are the same as on the spectrometer; only the devices and the sample
 2. Open **Pulsed MW Bridge**. Set **Source 1 Frequency** to 9720 MHz. The **Rotary Vane** starts at 60 dB, where no echo is visible. Open it to 0 dB only after exercise 0.
 3. Open **AWG Channel**. Presets are in the **Experiment** menu. **Run Pulses** starts the preview, **Start Experiment** records the experiment, **Stop** ends the preview.
 
+When an experiment ends or is stopped, the simulator compares your tuning with the best one for the same pulses. The report is in the output panel, and the plot **Tuning** shows your echo and the best one. Each percentage is the signal that is left if only this setting is not the best; the last line is for all settings together. The report comes a few seconds after the end. Pulse lengths and distances are not judged. The best amplitudes turn the spins by 90° or 180°; a good repetition rate leaves three to five T₁ between the shots.
+
 In the pulse table P1 is the detection window and P2, P3, ... are the pulses. The spins are excited at Source 1 Frequency − pulse Frequency, here 9720 − 50 = 9670 MHz.
 
 ## 0. Ringing check (Coal)

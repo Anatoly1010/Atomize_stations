@@ -7,7 +7,7 @@ vendor library, the board ownership file and the ini files are replaced.
 import ctypes
 from types import SimpleNamespace
 
-from atomize.simulator import hardware_module, sample_name
+from atomize.simulator import hardware_module, sample_name, tuning
 from atomize.simulator.card import Card
 
 _real = hardware_module('Insys_FPGA')
@@ -47,6 +47,19 @@ class Insys_FPGA(_real.Insys_FPGA):
         if self.test_flag != 'test':
             self._card = _real.ctypes.card
             self._card.channels = self.channel_dict_pulser
+
+    def digitizer_at_exit(self, *args, **kwargs):
+        self._finished_experiment = True
+        return super().digitizer_at_exit(*args, **kwargs)
+
+    def pulser_close(self):
+        super().pulser_close()
+        if self.test_flag != 'test' and getattr(self, '_finished_experiment', False):
+            self._finished_experiment = False
+            step = 0.4 * self.dec_coef
+            tuning.start({'sample': sample_name(), 'channels': self.channel_dict_pulser,
+                          'signs': list(self.detection_phase_list), 'packs': self._card.first_packs,
+                          'window': (self.win_left * step, self.win_right * step)})
 
     def _set_stream_buffer_kb(self, kb):
         if self.test_flag != 'test':

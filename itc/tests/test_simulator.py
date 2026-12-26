@@ -11,7 +11,7 @@ import atomize.control_center.bridge_param as bridge_param
 import atomize.control_center.temp_param as temp_param
 import atomize.device_modules as devices
 from atomize import simulator
-from atomize.simulator import bridge, card, spins
+from atomize.simulator import bridge, card, spins, tuning
 
 LO, IF = 9720.0, 50.0
 FIELD = (LO - IF) / (spins.BOHR * 2.0028)
@@ -114,3 +114,27 @@ def test_protection_lowers_the_noise_and_shows_the_pulse():
     assert levels[0] == pytest.approx(card.LEAKAGE, rel=0.05)
     assert levels[0] == pytest.approx(10 * levels[1], rel=0.01)
     assert set(pack['noise']) == {card.PROTECTED_NOISE, card.NOISE}
+
+
+def test_tuning_finds_the_best_settings():
+    mw, minus, detection, protection = 1 << 1, 1 << 2, 1 << 4, 1 << 5
+    setting = {'frequency': spins.RESONATOR, 'vane': 0.0, 'att1_prd': 16.0, 'att2_prd': 16.0,
+               'fv_ctrl': 0.0, 'fv_prm': 0.0, 'att1_prm': 0.0, 'att2_prm': 0.0}
+    field = spins.RESONATOR / (spins.BOHR * 2.0028)
+
+    def report(vane, shift):
+        packs = {n: {'words': np.array([0, protection | mw | n * minus, protection, protection | mw, protection,
+                                        0, detection, 0]),
+                     'ticks': np.array([100, 5, 90, 10, 20, 40, 160, 100000]), 'dac': np.zeros((0, 4)),
+                     'window': 160, 'shots': 1, 'nid': n, 'field': field + shift, 'bridge': dict(setting, vane=vane)}
+                 for n in (0, 1)}
+        tuned = tuning.Tuning({'sample': 'Coal', 'signs': ['+x', '-x'], 'packs': packs, 'window': (0, 500),
+                               'channels': {'TRIGGER_AWG': 0, 'MW': 1, '-X': 2, '+Y': 3, 'DETECTION': 4,
+                                            'LNA_PROTECT': 5}})
+        lines, own, best = tuned.report()
+        assert tuned.angles == [90, 180]
+        return float(lines[-1].split(': ')[1].split(' %')[0]), abs(own).max() / abs(best).max()
+
+    assert report(2.5, 0.0)[0] > 95
+    assert report(2.5, 8.0)[0] < 70
+    assert report(60.0, 0.0)[0] < 5

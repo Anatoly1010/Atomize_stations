@@ -18,6 +18,7 @@ from atomize.simulator import bridge, spins
 
 TICK = 3.2                   # ns
 AWG_DELAY = 160.0            # ns, from TRIGGER_AWG to the pulse
+RECT_ADVANCE = 51.2          # ns, the protection stays closed 32 ns after a RECT pulse, as after an AWG one
 RECEIVER_DELAY = 290.0       # ns, from the resonator to the digitizer
 B1_FULL = 1e3 / (4 * 12)     # MHz, pi/2 = 12 ns at 100 %, rotary vane 0 dB
 ATTENUATION = 16.0           # dB, channel attenuator at which B1_FULL is reached
@@ -60,6 +61,7 @@ class Card:
         self.running = self.following = None
         self.stream, self.stream_size = [], 0
         self.ready, self.ready_count = deque(), 0
+        self.first_packs = {}
 
     @staticmethod
     def _answer(name, *args):
@@ -130,6 +132,8 @@ class Card:
         self.running['bridge'] = bridge.read()
         self.running['duration'] = self.running['shots'] * self.running['ticks'].sum() * TICK * 1e-9
         self.running['end'] = time.monotonic() + self.running['duration']
+        if self.running['nid'] < 512:
+            self.first_packs.setdefault(self.running['nid'], self.running)
 
     def _play(self):
         """Finish the running pack if its time is over; the last pack is repeated."""
@@ -169,6 +173,10 @@ class Card:
 
     def _drive(self, pack):
         """Drive of the resonator as a list of (start in ns, waveform in MHz at 0.8 ns)."""
+        return self._merge([part[:2] for part in self._parts(pack)])
+
+    def _parts(self, pack):
+        """Separate pulses as (start in ns, waveform in MHz at 0.8 ns, name), in the order of time."""
         setting = pack['bridge']
         level = {n: B1_FULL * min(1.0, 10 ** ((ATTENUATION - setting[n]) / 20)) * 10 ** (-setting['vane'] / 20)
                  for n in ('att1_prd', 'att2_prd')}
@@ -179,14 +187,15 @@ class Card:
             dac = pack['dac'][used:used + size]
             used += size
             wave = (dac[:, 2] + 1j * dac[:, 0]) / 32767
-            parts.append((begin * TICK + AWG_DELAY, level['att2_prd'] * wave))
+            parts.append((begin * TICK + AWG_DELAY, level['att2_prd'] * wave, 'Amplitude of the pulse'))
         phase = {n: self._gates(pack, n) for n in ('-X', '+Y')}
         for begin, end in self._gates(pack, 'MW'):
             on = {n: any(b < end and e > begin for b, e in g) for n, g in phase.items()}
             turn = {(0, 0): 1, (1, 0): -1, (0, 1): -1j, (1, 1): 1j}[(on['-X'], on['+Y'])]
             turn = turn * np.exp(-1j * np.deg2rad(setting['fv_ctrl']))
-            parts.append((begin * TICK, np.full(4 * int(end - begin), level['att1_prd'] * turn)))
-        return self._merge(sorted((p for p in parts if p[1].size), key=lambda p: p[0]))
+            parts.append((begin * TICK - RECT_ADVANCE, np.full(4 * int(end - begin), level['att1_prd'] * turn), 'Power of the RECT pulse'))
+        parts = sorted((p for p in parts if p[1].size), key=lambda p: p[0])
+        return [(t, wave, f'{name} at {t - parts[0][0]:.0f} ns') for t, wave, name in parts]
 
     @staticmethod
     def _merge(parts):
@@ -228,11 +237,14 @@ class Card:
             noise[closed] = PROTECTED_NOISE
             after = times >= end
             transient[after] += TRANSIENT * np.exp(-(times[after] - end) / 12)
+        passed = np.zeros(points, complex)
         for begin, wave in pulses:
             place = ((times - begin) / spins.DAC_STEP).astype(int)
             inside = (times >= begin) & (place < wave.size)
-            signal[inside] += leak[inside] * wave[place[inside]]
+            passed[inside] += leak[inside] * wave[place[inside]]
+        signal += passed
         pack['gain'] = 10 ** (-(setting['att1_prm'] + setting['att2_prm']) / 20)
         pack['noise'] = pack['gain'] * np.repeat(noise, 2)
+        pack['ringing'] = pack['gain'] * abs(passed + transient)[noise == NOISE].max(initial=0)
         turn = RECEIVER_PHASE * np.exp(1j * np.deg2rad(setting['fv_prm']))
         return pack['gain'] * (signal * turn + transient)
