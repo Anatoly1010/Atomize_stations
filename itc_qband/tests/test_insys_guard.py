@@ -4,6 +4,7 @@ import os
 import importlib
 import runpy
 import signal
+from contextlib import nullcontext
 from pathlib import Path
 from types import MethodType, SimpleNamespace
 from unittest.mock import Mock
@@ -27,6 +28,7 @@ def status(monkeypatch, tmp_path):
     monkeypatch.setattr(insys_status, 'boot_id', lambda: 'boot-a')
     monkeypatch.setattr(insys_status, 'process_identity', lambda pid: ('S', '123'))
     monkeypatch.setattr(insys_status, '_legacy_previous_boot', lambda path: False)
+    monkeypatch.setattr(insys_status, 'card_present', lambda: True)
     return path
 
 
@@ -107,6 +109,32 @@ def test_incorrect_test_can_be_corrected_without_reboot(board, status):
     board._stream_buffer_kb_for.side_effect = None
     board.pulser_open()
     assert not status.exists()
+
+
+def test_missing_card_blocks_nothing(board, status, monkeypatch):
+    monkeypatch.setattr(insys_status, 'card_present', lambda: False)
+    with pytest.raises(RuntimeError, match='not found'):
+        board.pulser_open()
+    board.pulser_close()
+    assert not status.exists()
+    assert insys_status.blocking_reason() is None
+    board.initBrd.assert_not_called()
+    monkeypatch.setattr(insys_status, 'card_present', lambda: True)
+    board.pulser_open()
+    assert board._brd_open
+
+
+@pytest.mark.parametrize('vendors, present', [
+    (['0x8086', '0x4953'], True), (['0x8086', '0x10de'], False), ([], True), (None, True)])
+def test_card_is_looked_for_in_the_pci_list(monkeypatch, tmp_path, vendors, present):
+    for i, vendor in enumerate(vendors or ['x']):
+        (tmp_path / str(i)).mkdir()
+        if vendors is None:
+            (tmp_path / str(i) / 'vendor').mkdir()
+        elif vendors:
+            (tmp_path / str(i) / 'vendor').write_text(vendor + '\n')
+    monkeypatch.setattr(insys_status, 'Path', lambda path: tmp_path)
+    assert insys_status.card_present() is present
 
 
 @pytest.mark.parametrize('failure', [-499, 0, OSError('initialization failed')])
@@ -338,6 +366,7 @@ def test_real_deer_script_termination(board, monkeypatch, termination):
 
     filename = Path(__file__).resolve().parents[1] / 'atomize/script_examples/EPR_endstation/Pulsed_EPR/AWG/DEER/0_deer_for_test.py'
     for module_name, class_name, instance in (
+        ('Insys_FPGA_if', 'Insys_FPGA_if', board),
         ('Insys_FPGA', 'Insys_FPGA', board),
         ('Micran_X_band_MW_bridge_v2', 'Micran_X_band_MW_bridge_v2', Mock()),
         ('Lakeshore_335', 'Lakeshore_335', Mock()),
@@ -359,7 +388,9 @@ def test_real_deer_script_termination(board, monkeypatch, termination):
     monkeypatch.setattr(general, 'fmt', lambda value, width: str(value))
     monkeypatch.setattr(general, 'message', Mock())
     monkeypatch.setattr(general, 'plot_2d', Mock())
+    curves = []
     def curve(*args, **kwargs):
+        curves.append(1)
         if termination == 'stop':
             handlers[signal.SIGTERM](signal.SIGTERM, None)
         if termination == 'exception':
@@ -373,8 +404,11 @@ def test_real_deer_script_termination(board, monkeypatch, termination):
         assert insys_status.blocking_reason() is None
         board.closeBrd.assert_called_once()
     elif termination == 'stop':
-        with pytest.raises(NameError, match='file_data'):
+        # the qband script stops through a flag and ends normally
+        by_flag = 'stop_requested' in filename.read_text(encoding='utf-8')
+        with nullcontext() if by_flag else pytest.raises(NameError, match='file_data'):
             runpy.run_path(str(filename))
+        assert len(curves) == 1
         assert insys_status.blocking_reason() is None
         board.closeBrd.assert_called_once()
         saver.save_data.assert_not_called()

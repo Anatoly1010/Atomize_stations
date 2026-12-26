@@ -2,9 +2,12 @@
 # -*- coding: utf-8 -*-
 
 import os
+import re
 import sys
+import shutil
 from atomize.general_modules.gui_style import REFINED_STYLES, style_file_dialog
 import time
+import configparser
 import numpy as np
 from multiprocessing import Process, Pipe
 from PyQt6.QtWidgets import QApplication, QMainWindow, QWidget, QLabel, QDoubleSpinBox, QSpinBox, QComboBox, QPushButton, QTextEdit, QGridLayout, QFrame, QCheckBox, QProgressBar, QFileDialog,  QTreeView, QHeaderView, QSizeGrip, QLineEdit, QFileIconProvider
@@ -12,6 +15,7 @@ from PyQt6.QtGui import QIcon, QAction
 from PyQt6.QtCore import Qt, QTimer
 import atomize.general_modules.csv_opener_saver as openfile
 import atomize.general_modules.last_dir as ldir
+import atomize.main.local_config as lconf
 import atomize.control_center.field_param as field_param
 import atomize.control_center.temp_param as temp_param
 from atomize.general_modules.gui_style import CHECKBOX_STYLE
@@ -20,11 +24,6 @@ from atomize.general_modules.gui_style import CHECKBOX_STYLE
 REP_PLOT_MIN = 5
 
 # ---- Setup constants: measured on this spectrometer, re-measure after hardware changes ----
-# Lock-in reference phase (deg) that gives the +/- first-derivative line sign
-LOCK_IN_PHASE = 159.6
-# Modulation amplitude in G peak-to-peak per lock-in volt at 100 kHz, through the coil
-# amplifier. None until measured: the amplitude is then shown and saved in V only.
-MOD_G_PER_V = None
 # Field calibration of this magnet: (controller setpoint, true field by NMR gaussmeter) in G,
 # at least three points, e.g. ((1500, 1485.6), (3500, 3466.7), (4500, 4456.1)). None until
 # measured: the Field Calibration checkbox is disabled and the setpoint is sent as it is.
@@ -35,6 +34,73 @@ if FIELD_NMR is not None:
 # constants, which shifts the line along the sweep; measure the factor that removes the
 # up/down sweep difference on this lock-in. 1 is the original single time constant.
 TC_WAIT = 1
+
+
+# modulation and phase of each resonator, in the device_config folder of the user
+RESONATORS_FILE = 'CW_resonators_config.ini'
+
+def load_resonators():
+    """
+    Read the calibrated resonators as { name: (modulation in G peak-to-peak per
+    lock-in V or None if not measured, lock-in phase in deg) }. The user's file
+    comes first, the one shipped with the station is used if it has no resonators
+    """
+    shipped = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'device_modules', 'config')
+    for folder in (lconf.load_config_device(), shipped):
+        config = configparser.ConfigParser(interpolation = None, inline_comment_prefixes = (';',))
+        resonators = {}
+        try:
+            config.read(os.path.join(folder, RESONATORS_FILE), encoding = 'utf-8')
+        except (configparser.Error, UnicodeDecodeError) as e:
+            print(f'{RESONATORS_FILE} cannot be read: {e}', flush = True)
+            continue
+
+        for name in config.sections():
+            try:
+                modulation, phase = ( config[name][key].strip().replace(',', '.') for key in ('modulation', 'phase') )
+                resonators[name] = ( float(modulation) if modulation else None, float(phase) )
+            except (KeyError, ValueError) as e:
+                print(f'{RESONATORS_FILE}: resonator {name} is skipped, check its values: {e}', flush = True)
+
+        if resonators:
+            return resonators
+
+    raise RuntimeError(f'No resonators in {RESONATORS_FILE}')
+
+def valid_name(name):
+    return bool(name) and name != 'DEFAULT' and not re.search(r'[\[\];#\r\n]', name)
+
+def save_resonator(name, modulation, phase, note):
+    """
+    Add a resonator to the user's file or replace its values there. The rest of
+    the file stays as it is; the previous version is kept as .bak
+    """
+    path = os.path.join(lconf.load_config_device(), RESONATORS_FILE)
+    if os.path.exists(path):
+        with open(path, encoding = 'utf-8') as file:
+            text = file.read()
+        shutil.copyfile(path, path + '.bak')
+    else:
+        shipped = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'device_modules', 'config', RESONATORS_FILE)
+        with open(shipped, encoding = 'utf-8') as file:
+            text = file.read()
+
+    section = [f'[{name}]', f'modulation = {modulation:.4g}', f'phase = {phase:.1f}', f'calibrated = {note}']
+    lines = text.rstrip().split('\n')
+    heads = [i for i, line in enumerate(lines) if line.startswith('[')] + [len(lines)]
+    found = [i for i in heads[:-1] if lines[i].split(';')[0].strip() == f'[{name}]']
+    if found:
+        end = heads[heads.index(found[0]) + 1]
+        # blank lines and comments before the next section stay
+        while not lines[end - 1].strip() or lines[end - 1].startswith((';', '#')):
+            end -= 1
+        lines[found[0]:end] = section
+    else:
+        lines += [''] + section
+
+    with open(path + '.tmp', 'w', encoding = 'utf-8') as file:
+        file.write('\n'.join(lines) + '\n')
+    os.replace(path + '.tmp', path)
 
 
 class MainWindow(QMainWindow):
@@ -51,6 +117,9 @@ class MainWindow(QMainWindow):
         self.two_side = 0
         self.rep_mode = 0
         self.save_hdf5 = 0
+        self.save_y = 1
+        self.calibration = None
+        self.resonators = load_resonators()
         self.field_cal = 0
         self.design()
         self.exit_clicked = 0
@@ -98,7 +167,7 @@ class MainWindow(QMainWindow):
 
 
         # ---- Labels & Inputs ----
-        labels = [("Start Field", "label_1"), ("End Field", "label_2"), ("Field Step", "label_3"), ("Lock In Amplitude", "label_4"), ("Lock In Time Constant", "label_5"), ("Lock In Sensitivity", "label_6"), ("Number of Scans", "label_7"), ("Two-Side Measurement", "label_8"), ("Experiment Name", "label_9"), ("Curve Name", "label_10"), ("Progress", "label_11"), ("Repetition Delay", "label_12"), ("Repetitive Mode", "label_13"), ("Next Run In", "label_14"), ("Save as HDF5", "label_15"), ("Field Calibration", "label_16")]
+        labels = [("Start Field", "label_1"), ("End Field", "label_2"), ("Field Step", "label_3"), ("Lock In Amplitude", "label_4"), ("Lock In Time Constant", "label_5"), ("Lock In Sensitivity", "label_6"), ("Number of Scans", "label_7"), ("Two-Side Measurement", "label_8"), ("Experiment Name", "label_9"), ("Curve Name", "label_10"), ("Progress", "label_11"), ("Repetition Delay", "label_12"), ("Repetitive Mode", "label_13"), ("Next Run In", "label_14"), ("Save as HDF5", "label_15"), ("Field Calibration", "label_16"), ("Resonator", "label_17"), ("Save Y Channel", "label_18")]
 
         for name, attr_name in labels:
             lbl = QLabel(name)
@@ -155,7 +224,9 @@ class MainWindow(QMainWindow):
                         "1 V", "500 mV", "200 mV", "100 mV", "50 mV",
                         "20 mV", "10 mV", "5 mV", "2 mV", "1 mV",
                         "500 uV", "200 uV", "100 uV"
-                        ])
+                        ]),
+                      (next(iter(self.resonators)), "combo_resonator", "cur_resonator", self.resonator,
+                        list(self.resonators))
                       ]
 
         for cur_text, attr_name, par_name, func, item in combo_boxes:
@@ -188,7 +259,8 @@ class MainWindow(QMainWindow):
         check_boxes = [("checkbox_back_scan", self.two_side_measure),
                        ("checkbox_repeat", self.repeat_mode),
                        ("checkbox_hdf5", self.hdf5_mode),
-                       ("checkbox_field_cal", self.field_cal_mode)]
+                       ("checkbox_field_cal", self.field_cal_mode),
+                       ("checkbox_save_y", self.save_y_mode)]
 
         for attr_name, func in check_boxes:
             check = QCheckBox("")
@@ -201,6 +273,8 @@ class MainWindow(QMainWindow):
         else:
             self.checkbox_field_cal.setEnabled(False)
             self.checkbox_field_cal.setToolTip("No NMR field calibration for this magnet yet (FIELD_NMR in cw_control.py)")
+
+        self.checkbox_save_y.setCheckState(Qt.CheckState.Checked)
 
         # ---- Buttons ----
         buttons = [("Start", "button_start", self.start),
@@ -258,54 +332,60 @@ class MainWindow(QMainWindow):
 
         gridLayout.addWidget(hline(), 4, 0, 1, 2)
 
-        gridLayout.addWidget(self.label_4, 5, 0)
-        gridLayout.addWidget(self.box_lock_ampl, 5, 1)
+        gridLayout.addWidget(self.label_17, 5, 0)
+        gridLayout.addWidget(self.combo_resonator, 5, 1)
+
+        gridLayout.addWidget(self.label_4, 6, 0)
+        gridLayout.addWidget(self.box_lock_ampl, 6, 1)
         self.lock_ampl()
 
-        gridLayout.addWidget(self.label_5, 6, 0)
-        gridLayout.addWidget(self.combo_tc, 6, 1)
+        gridLayout.addWidget(self.label_5, 7, 0)
+        gridLayout.addWidget(self.combo_tc, 7, 1)
 
-        gridLayout.addWidget(self.label_6, 7, 0)
-        gridLayout.addWidget(self.combo_sens, 7, 1)
+        gridLayout.addWidget(self.label_6, 8, 0)
+        gridLayout.addWidget(self.combo_sens, 8, 1)
 
-        gridLayout.addWidget(hline(), 8, 0, 1, 2)
+        gridLayout.addWidget(self.label_18, 9, 0)
+        gridLayout.addWidget(self.checkbox_save_y, 9, 1)
 
-        gridLayout.addWidget(self.label_7, 9, 0)
-        gridLayout.addWidget(self.box_scan, 9, 1)
-        gridLayout.addWidget(self.label_8, 10, 0)
-        gridLayout.addWidget(self.checkbox_back_scan, 10, 1)
+        gridLayout.addWidget(hline(), 10, 0, 1, 2)
 
-        gridLayout.addWidget(hline(), 11, 0, 1, 2)
+        gridLayout.addWidget(self.label_7, 11, 0)
+        gridLayout.addWidget(self.box_scan, 11, 1)
+        gridLayout.addWidget(self.label_8, 12, 0)
+        gridLayout.addWidget(self.checkbox_back_scan, 12, 1)
 
-        gridLayout.addWidget(self.label_9, 12, 0)
-        gridLayout.addWidget(self.text_edit_exp_name, 12, 1)
-        gridLayout.addWidget(self.label_10, 13, 0)
-        gridLayout.addWidget(self.text_edit_curve, 13, 1)
+        gridLayout.addWidget(hline(), 13, 0, 1, 2)
 
-        gridLayout.addWidget(hline(), 14, 0, 1, 2)
-
-        gridLayout.addWidget(self.label_11, 15, 0)
-        gridLayout.addWidget(self.progress_bar, 15, 1)
+        gridLayout.addWidget(self.label_9, 14, 0)
+        gridLayout.addWidget(self.text_edit_exp_name, 14, 1)
+        gridLayout.addWidget(self.label_10, 15, 0)
+        gridLayout.addWidget(self.text_edit_curve, 15, 1)
 
         gridLayout.addWidget(hline(), 16, 0, 1, 2)
 
-        gridLayout.addWidget(self.label_12, 17, 0)
-        gridLayout.addWidget(self.box_rep_delay, 17, 1)
-        gridLayout.addWidget(self.label_13, 18, 0)
-        gridLayout.addWidget(self.checkbox_repeat, 18, 1)
-        gridLayout.addWidget(self.label_14, 19, 0)
-        gridLayout.addWidget(self.rep_progress_bar, 19, 1)
-        gridLayout.addWidget(self.label_15, 20, 0)
-        gridLayout.addWidget(self.checkbox_hdf5, 20, 1)
+        gridLayout.addWidget(self.label_11, 17, 0)
+        gridLayout.addWidget(self.progress_bar, 17, 1)
 
-        gridLayout.addWidget(hline(), 21, 0, 1, 2)
+        gridLayout.addWidget(hline(), 18, 0, 1, 2)
 
-        gridLayout.addWidget(self.button_start, 22, 0)
-        gridLayout.addWidget(self.button_stop, 23, 0)
-        gridLayout.addWidget(self.button_off, 24, 0)
+        gridLayout.addWidget(self.label_12, 19, 0)
+        gridLayout.addWidget(self.box_rep_delay, 19, 1)
+        gridLayout.addWidget(self.label_13, 20, 0)
+        gridLayout.addWidget(self.checkbox_repeat, 20, 1)
+        gridLayout.addWidget(self.label_14, 21, 0)
+        gridLayout.addWidget(self.rep_progress_bar, 21, 1)
+        gridLayout.addWidget(self.label_15, 22, 0)
+        gridLayout.addWidget(self.checkbox_hdf5, 22, 1)
+
+        gridLayout.addWidget(hline(), 23, 0, 1, 2)
+
+        gridLayout.addWidget(self.button_start, 24, 0)
+        gridLayout.addWidget(self.button_stop, 25, 0)
+        gridLayout.addWidget(self.button_off, 26, 0)
 
 
-        gridLayout.setRowStretch(25, 2)
+        gridLayout.setRowStretch(27, 2)
         gridLayout.setColumnStretch(19, 2)
 
     def menu(self):
@@ -322,6 +402,10 @@ class MainWindow(QMainWindow):
         self.action_save = QAction("Save to file", self)
         self.action_save.triggered.connect(self.save_file_dialog)
         file_menu.addAction(self.action_save)
+
+        self.action_calibration = QAction("New Resonator", self)
+        self.action_calibration.triggered.connect(self.open_calibration)
+        menubar.addMenu("Calibration").addAction(self.action_calibration)
 
     def two_side_measure(self):
         """
@@ -359,6 +443,55 @@ class MainWindow(QMainWindow):
             self.field_cal = 1
         elif self.checkbox_field_cal.checkState().value == 0: # unchecked
             self.field_cal = 0
+
+    def save_y_mode(self):
+        """
+        Turn on/off measuring and saving of the Y channel together with X
+        """
+        self.save_y = 1 if self.checkbox_save_y.checkState().value == 2 else 0
+
+    def resonator(self):
+        """
+        A function to choose the resonator; its modulation and phase are used at Start
+        """
+        self.cur_resonator = self.combo_resonator.currentText()
+        self.lock_ampl()
+
+    def reload_resonators(self, name):
+        """
+        Read the resonators again after a calibration and select the new one
+        """
+        resonators = load_resonators()
+        if name not in resonators:
+            raise RuntimeError(f'{name} cannot be read back, check {RESONATORS_FILE}')
+        self.resonators = resonators
+        self.combo_resonator.blockSignals(True)
+        self.combo_resonator.clear()
+        self.combo_resonator.addItems(list(self.resonators))
+        self.combo_resonator.setCurrentText(name)
+        self.combo_resonator.blockSignals(False)
+        self.resonator()
+
+    def open_calibration(self):
+        """
+        A function to open the window for calibration of a new resonator
+        """
+        from atomize.control_center.cw_calibration import CalibrationWindow
+
+        if self.calibration is None or not (self.calibration.isVisible() or self.calibration.running()):
+            self.calibration = CalibrationWindow(self)
+        self.calibration.show()
+        self.calibration.raise_()
+        self.calibration.activateWindow()
+
+    def calibrating(self):
+        return self.calibration is not None and self.calibration.running()
+
+    def measuring(self):
+        """
+        True while an experiment or a repetitive series uses the devices
+        """
+        return self.rep_timer.isActive() or (hasattr(self, 'exp_process') and self.exp_process.is_alive()) or self.timer.isActive()
 
     def rep_delay(self):
         """
@@ -433,8 +566,9 @@ class MainWindow(QMainWindow):
         A function to send a lock in amplitude value
         """
         self.cur_lock_ampl = round( float( self.box_lock_ampl.value() ), 3 )
-        if MOD_G_PER_V is not None and hasattr(self, 'label_4'):
-            self.label_4.setText(f'Lock In Amplitude ({self.cur_lock_ampl * MOD_G_PER_V:.2f} G)')
+        modulation = self.resonators[self.cur_resonator][0]
+        gauss = '' if modulation is None else f' ({self.cur_lock_ampl * modulation:.2f} G)'
+        self.label_4.setText('Lock In Amplitude' + gauss)
         #print(self.cur_lock_ampl)
 
     def scan(self):
@@ -467,6 +601,11 @@ class MainWindow(QMainWindow):
         """
          A function to turn off a program.
         """
+        if self.calibrating():
+            self.calibration.stop()
+            self.message('The resonator calibration is stopping; press Exit again after that')
+            return
+
         self.exit_clicked = 1
         self.stop_requested = True
         self.rep_active = 0
@@ -589,6 +728,10 @@ class MainWindow(QMainWindow):
         Create a Pipe for interaction with this thread
         self.param_i are used as parameters for script function
         """
+        if self.calibrating():
+            self.message('Stop the resonator calibration first')
+            return
+
         worker = Worker()
 
         # prevent running two processes
@@ -605,6 +748,9 @@ class MainWindow(QMainWindow):
             self.rep_index = 0
             self.rep_path = ''
             self.rep_t0 = time.time()
+            # one file cannot mix resonators or numbers of channels
+            self.run_resonator = ( self.cur_resonator, *self.resonators[self.cur_resonator] )
+            self.run_save_y = self.save_y
 
         self.rep_continue = 0
         self.rep_active = self.rep_mode
@@ -624,7 +770,7 @@ class MainWindow(QMainWindow):
         self.last_error = False
         self.parent_conn, self.child_conn = Pipe()
         
-        self.exp_process = Process( target = worker.exp_test, args = ( self.child_conn, self.cur_curve_name, self.cur_exp_name, self.cur_end_field, self.cur_start_field, self.cur_step, self.cur_lock_ampl, self.cur_scan, self.cur_tc, self.cur_sens, self.two_side, None, self.field_cal, ) )
+        self.exp_process = Process( target = worker.exp_test, args = ( self.child_conn, self.cur_curve_name, self.cur_exp_name, self.cur_end_field, self.cur_start_field, self.cur_step, self.cur_lock_ampl, self.cur_scan, self.cur_tc, self.cur_sens, self.two_side, None, self.field_cal, self.run_resonator, self.run_save_y, ) )
 
         self.button_start.setStyleSheet(REFINED_STYLES['PRIMARY_BUTTON_STYLE'])
         self.progress_bar.setValue(0)
@@ -651,7 +797,8 @@ class MainWindow(QMainWindow):
             args = (self.child_conn, self.cur_curve_name, self.cur_exp_name, 
                   self.cur_end_field, self.cur_start_field, self.cur_step, 
                   self.cur_lock_ampl, self.cur_scan, self.cur_tc, 
-                  self.cur_sens, self.two_side, rep_info, self.field_cal)
+                  self.cur_sens, self.two_side, rep_info, self.field_cal,
+                  self.run_resonator, self.run_save_y)
         )
         self.exp_process.start()
         self.parent_conn.send('start')
@@ -803,6 +950,19 @@ class MainWindow(QMainWindow):
             else:
                 self.checkbox_hdf5.setCheckState(Qt.CheckState.Unchecked)
 
+        # presets written before the choice of a resonator end here
+        if len( lines ) > 13:
+            name = lines[11].split(':  ')[1]
+            if name in self.resonators:
+                self.combo_resonator.setCurrentText( name )
+            else:
+                self.message(f'Resonator {name} of this preset is not in {RESONATORS_FILE}; {self.cur_resonator} is kept')
+
+            if int( lines[12].split(':  ')[1] ) == 2:
+                self.checkbox_save_y.setCheckState(Qt.CheckState.Checked)
+            else:
+                self.checkbox_save_y.setCheckState(Qt.CheckState.Unchecked)
+
     def save_file(self, filename):
         """
         A function to save a new pulse list
@@ -824,6 +984,8 @@ class MainWindow(QMainWindow):
             file.write( 'Repetition Delay:  ' + str(self.box_rep_delay.value()) + '\n' )
             file.write( 'Repetitive Mode:  ' + str(self.checkbox_repeat.checkState().value) + '\n' )
             file.write( 'Save as HDF5:  ' + str(self.checkbox_hdf5.checkState().value) + '\n' )
+            file.write( 'Resonator:  ' + self.cur_resonator + '\n' )
+            file.write( 'Save Y Channel:  ' + str(self.checkbox_save_y.checkState().value) + '\n' )
 
 # The worker class that run the digitizer in a different thread
 class Worker():
@@ -840,34 +1002,40 @@ class Worker():
         since each of them runs in its own process. For HDF5 the field axis and
         the true elapsed time of every repetition are kept as axis vectors;
         a CSV carries the same information as header resolution lines.
+        With the Y channel (two columns in data) HDF5 keeps X and Y as the I and Q
+        datasets, and a CSV series gets a second file for Y with _1 in its name.
+        Returns the series as [channel, repetition, field point].
         :param file_data: string
         :param rep_index: int, zero-based position in the series
         :param rep_time: float, seconds since the series started
         """
-        matrix = np.atleast_2d( data )
+        # one plane per channel: [channel, repetition, field point]
+        matrix = np.atleast_2d( np.transpose( data ) )[:, np.newaxis, :]
+        channels = len( matrix )
         sweep = np.array( [ rep_time ] )
-        is_h5 = str( file_data ).lower().endswith('.h5')
+        base, ext = os.path.splitext( str( file_data ) )
+        is_h5 = ext.lower() == '.h5'
+        suffixes = ['', '_1'] if channels == 2 and not is_h5 else ['']
 
         if rep_index > 0:
-            previous = np.atleast_2d( file_handler.open_2d( file_data )[1] )
-            matrix = np.vstack( (previous, matrix) )
+            previous = [ file_handler.open_2d( base + suffix + ext )[1] for suffix in suffixes ]
+            matrix = np.concatenate( (np.reshape( previous, (channels, -1, len(x_axis)) ), matrix), axis = 1 )
 
             if is_h5:
                 axes = file_handler.open_h5_axes( file_data )
                 sweep = np.append( axes.get( 'sweep', np.array([]) ), rep_time )
 
         # a rewrite in place would lose the whole series if it were interrupted
-        base, ext = os.path.splitext( str( file_data ) )
-        tmp_name = base + '_tmp' + ext
-
-        file_handler.save_data(tmp_name, matrix, header = header, mode = 'w',
+        file_handler.save_data(base + '_tmp' + ext,
+            np.transpose( matrix, (0, 2, 1) ) if channels == 2 else matrix[0], header = header, mode = 'w',
             axes = ( x_axis, sweep ), axes_units = ( 'G', 's' ))
-        os.replace(tmp_name, file_data)
+        for suffix in suffixes:
+            os.replace(base + '_tmp' + suffix + ext, base + suffix + ext)
 
         return matrix
 
 
-    def exp_on(self, conn, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11 = (0, 0, 0.0, 0, ''), p12 = 0):
+    def exp_on(self, conn, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11 = (0, 0, 0.0, 0, ''), p12 = 0, p13 = ('', None, 0), p14 = 0):
         """
         function that contains experimental script
         """
@@ -881,6 +1049,8 @@ class Worker():
         #(rep_active, rep_index, seconds since the series started, rep_delay, file of the series),
         #                                                                      12,        ]
         #self.field_cal (1: GUI fields are true fields, sent through FIELD_NMR),
+        #                                                             13,           14, ]
+        #(resonator, modulation in G per V or None, phase), self.run_save_y
 
         # should be inside dig_on() function;
         # freezing after digitizer restart otherwise
@@ -921,6 +1091,10 @@ class Worker():
             initialization_step = 10
             SCANS = p7
             process = 'None'
+            resonator, modulation, phase = p13
+
+            def read_signal():
+                return np.array( sr860.lock_in_get_data(1, 2) ) if p14 else sr860.lock_in_get_data()
             rep_active, rep_index, rep_time, rep_delay, rep_file = p11
 
             #itc_fc.magnet_setup( 100, FIELD_STEP)
@@ -933,13 +1107,13 @@ class Worker():
                 tc_wait = 1
 
             points = int( (END_FIELD - START_FIELD) / FIELD_STEP ) + 1
-            data = np.zeros(points)
+            data = np.zeros( (points, 2) if p14 else points )
             x_axis = np.round( START_FIELD + FIELD_STEP * np.arange(points), 3 )
 
             sr860.lock_in_time_constant( p8 )
             sr860.lock_in_sensitivity( '1 V' )
             sr860.lock_in_ref_amplitude( f'{p6} V' )
-            sr860.lock_in_phase( LOCK_IN_PHASE )
+            sr860.lock_in_phase( phase )
             sr860.lock_in_ref_frequency( '100 kHz' )
 
             t_start = str( ls335.tc_temperature('A') )
@@ -981,16 +1155,16 @@ class Worker():
                             #general.wait('10 ms')
 
                         if p10 == 0:
-                            data[i] = ( data[i] * (j - 1) + sr860.lock_in_get_data() ) / j
+                            data[i] = ( data[i] * (j - 1) + read_signal() ) / j
                         elif p10 == 1:
-                            data[i] = ( data[i] * (2*j - 2) + sr860.lock_in_get_data() ) / (2*j - 1)
+                            data[i] = ( data[i] * (2*j - 2) + read_signal() ) / (2*j - 1)
 
                         if p10 == 0:
                             conn.send( ('Status', int( 100 * ((j - 1) * points + i + 1) / points / SCANS)) )
                         elif p10 == 1:
                             conn.send( ('Status', int( 100 * ((2*j - 2) * points + i + 1) / points / SCANS / 2)) )
 
-                        process = general.plot_1d( p2, x_axis, data, xname = 'Field',
+                        process = general.plot_1d( p2, x_axis, tuple(data.T) if p14 else data, xname = 'Field',
                             xscale = 'G', yname = 'Intensity', yscale = 'V', label = p1, 
                             text = 'Scan / Field: ' + str(j) + ' / ' + str(field), pr = process )
 
@@ -1020,18 +1194,16 @@ class Worker():
                         while field > START_FIELD:
 
                             i -= 1
-                            #if tc_wait == 1:
-                            general.wait( wait_pt )
-                                #general.wait('10 ms')
-                            
                             field = round( (-FIELD_STEP + field), 3 )
-                            set_field(field) #, calibration = 'True')
+                            set_field(field)
+
+                            general.wait( wait_pt )
                             
                             conn.send( ('Status', int( 100 * ((2*j - 1) * points - i + points) / points / SCANS / 2)) )
 
-                            data[i] = ( data[i] * (2*j - 1) + sr860.lock_in_get_data() ) / (2*j)
+                            data[i] = ( data[i] * (2*j - 1) + read_signal() ) / (2*j)
 
-                            process = general.plot_1d( p2, x_axis, data, xname = 'Field',
+                            process = general.plot_1d( p2, x_axis, tuple(data.T) if p14 else data, xname = 'Field',
                                 xscale = 'G', yname = 'Intensity', yscale = 'V', label = p1,
                                 text = 'Scan / Field: ' + str(j) + ' / ' + str(field), 
                                 pr = process )
@@ -1057,6 +1229,9 @@ class Worker():
                 now = datetime.datetime.now().strftime("%d-%m-%Y %H-%M-%S")
                 w = 30
 
+                mod_g = '' if modulation is None else f' ({round(p6 * modulation, 3)} G)'
+                mod_cal = 'not measured' if modulation is None else f'{modulation} G/V'
+
                 # Data saving
                 header = (
                     f"{'Date:':<{w}} {now}\n"
@@ -1070,7 +1245,10 @@ class Worker():
                     f"{'Temperature End Exp:':<{w}} {ls335.tc_temperature('A')} K\n"
                     f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{'Time Constant:':<{w}} {p8}\n"
-                    f"{'Modulation Ampl:':<{w}} {p6} V{f' ({round(p6 * MOD_G_PER_V, 3)} G)' if MOD_G_PER_V is not None else ''}\n"
+                    f"{'Modulation Ampl:':<{w}} {p6} V{mod_g}\n"
+                    f"{'Modulation Calibration:':<{w}} {mod_cal}\n"
+                    f"{'Resonator:':<{w}} {resonator}\n"
+                    f"{'Lock In Phase:':<{w}} {phase} deg\n"
                     f"{'Frequency:':<{w}} {ag53131a.freq_counter_frequency('CH3')}\n"
                 )
 
@@ -1101,7 +1279,7 @@ class Worker():
                         f"Rows: repetitions, Columns: field (G)"
                     )
                 else:
-                    header = header + f"{'-'*50}\n" + f"Field (G), X (V)"
+                    header = header + f"{'-'*50}\n" + f"Field (G), X (V){', Y (V)' if p14 else ''}"
 
                 if rep_active == 1 and rep_file != '':
                     file_data = rep_file
@@ -1119,8 +1297,8 @@ class Worker():
                 if rep_active == 1 and file_data != '' and file_data != 'None':
                     matrix = self.save_series(file_handler, file_data, x_axis, data, header, rep_index, rep_time)
 
-                    if matrix.shape[0] >= REP_PLOT_MIN:
-                        general.plot_2d( p2 + ' 2D', np.transpose( matrix ),
+                    if matrix.shape[1] >= REP_PLOT_MIN:
+                        general.plot_2d( p2 + ' 2D', np.transpose( matrix, (0, 2, 1) ) if p14 else np.transpose( matrix[0] ),
                             start_step = ( (START_FIELD, FIELD_STEP), (0, v_res) ),
                             xname = 'Field', xscale = 'G', yname = 'Time', yscale = 's',
                             zname = 'Intensity', zscale = 'V',
@@ -1141,7 +1319,7 @@ class Worker():
             exc_info = f"{type(e)} \n{str(e)} \n{traceback.format_exc()}"
             conn.send( ('Error', exc_info) )
 
-    def exp_test(self, conn, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11 = None, p12 = 0):
+    def exp_test(self, conn, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11 = None, p12 = 0, p13 = ('', None, 0), p14 = 0):
         """
         function that contains experimental script
         """
@@ -1153,6 +1331,8 @@ class Worker():
         #self.two_side,    
         #                                                                      12,        ]
         #self.field_cal (1: GUI fields are true fields, sent through FIELD_NMR),
+        #                                                             13,           14, ]
+        #(resonator, modulation in G per V or None, phase), self.run_save_y
 
         # should be inside dig_on() function;
         # freezing after digitizer restart otherwise
@@ -1196,6 +1376,10 @@ class Worker():
             initialization_step = 10
             SCANS = p7
             process = 'None'
+            resonator, modulation, phase = p13
+
+            def read_signal():
+                return np.array( sr860.lock_in_get_data(1, 2) ) if p14 else sr860.lock_in_get_data()
 
             #itc_fc.magnet_setup( 100, FIELD_STEP)
 
@@ -1207,13 +1391,13 @@ class Worker():
                 tc_wait = 1
 
             points = int( (END_FIELD - START_FIELD) / FIELD_STEP ) + 1
-            data = np.zeros(points)
+            data = np.zeros( (points, 2) if p14 else points )
             x_axis = np.round( START_FIELD + FIELD_STEP * np.arange(points), 3 )
 
             sr860.lock_in_time_constant( p8 )
             sr860.lock_in_sensitivity( '1 V' )
             sr860.lock_in_ref_amplitude( f'{p6} V' )
-            sr860.lock_in_phase( LOCK_IN_PHASE )
+            sr860.lock_in_phase( phase )
             sr860.lock_in_ref_frequency( '100 kHz' )
 
             t_start = str( ls335.tc_temperature('A') )
@@ -1255,16 +1439,16 @@ class Worker():
                             #general.wait('10 ms')
 
                         if p10 == 0:
-                            data[i] = ( data[i] * (j - 1) + sr860.lock_in_get_data() ) / j
+                            data[i] = ( data[i] * (j - 1) + read_signal() ) / j
                         elif p10 == 1:
-                            data[i] = ( data[i] * (2*j - 2) + sr860.lock_in_get_data() ) / (2*j - 1)
+                            data[i] = ( data[i] * (2*j - 2) + read_signal() ) / (2*j - 1)
 
                         #if p10 == 0:
                         #    conn.send( ('Status', int( 100 * ((j - 1) * points + i + 1) / points / SCANS)) )
                         #elif p10 == 1:
                         #    conn.send( ('Status', int( 100 * ((2*j - 2) * points + i + 1) / points / SCANS / 2)) )
 
-                        process = general.plot_1d( p2, x_axis, data, xname = 'Field',
+                        process = general.plot_1d( p2, x_axis, tuple(data.T) if p14 else data, xname = 'Field',
                             xscale = 'G', yname = 'Intensity', yscale = 'V', label = p1, 
                             text = 'Scan / Field: ' + str(j) + ' / ' + str(field), pr = process )
 
@@ -1294,18 +1478,16 @@ class Worker():
                         while field > START_FIELD:
 
                             i -= 1
-                            #if tc_wait == 1:
-                            general.wait( wait_pt )
-                                #general.wait('10 ms')
-                            
                             field = round( (-FIELD_STEP + field), 3 )
-                            set_field(field) #, calibration = 'True')
+                            set_field(field)
+
+                            general.wait( wait_pt )
                             
                             #conn.send( ('Status', int( 100 * ((2*j - 1) * points - i + points) / points / SCANS / 2)) )
 
-                            data[i] = ( data[i] * (2*j - 1) + sr860.lock_in_get_data() ) / (2*j)
+                            data[i] = ( data[i] * (2*j - 1) + read_signal() ) / (2*j)
 
-                            process = general.plot_1d( p2, x_axis, data, xname = 'Field',
+                            process = general.plot_1d( p2, x_axis, tuple(data.T) if p14 else data, xname = 'Field',
                                 xscale = 'G', yname = 'Intensity', yscale = 'V', label = p1,
                                 text = 'Scan / Field: ' + str(j) + ' / ' + str(field), 
                                 pr = process )
@@ -1331,6 +1513,9 @@ class Worker():
                 now = datetime.datetime.now().strftime("%d-%m-%Y %H-%M-%S")
                 w = 30
 
+                mod_g = '' if modulation is None else f' ({round(p6 * modulation, 3)} G)'
+                mod_cal = 'not measured' if modulation is None else f'{modulation} G/V'
+
                 # Data saving
                 header = (
                     f"{'Date:':<{w}} {now}\n"
@@ -1344,10 +1529,13 @@ class Worker():
                     f"{'Temperature End Exp:':<{w}} {ls335.tc_temperature('A')} K\n"
                     f"{'Temperature Cernox:':<{w}} {ls335.tc_temperature('B')} K\n"
                     f"{'Time Constant:':<{w}} {p8}\n"
-                    f"{'Modulation Ampl:':<{w}} {p6} V{f' ({round(p6 * MOD_G_PER_V, 3)} G)' if MOD_G_PER_V is not None else ''}\n"
+                    f"{'Modulation Ampl:':<{w}} {p6} V{mod_g}\n"
+                    f"{'Modulation Calibration:':<{w}} {mod_cal}\n"
+                    f"{'Resonator:':<{w}} {resonator}\n"
+                    f"{'Lock In Phase:':<{w}} {phase} deg\n"
                     f"{'Frequency:':<{w}} {ag53131a.freq_counter_frequency('CH3')}\n"
                     f"{'-'*50}\n"
-                    f"Field (G), X (V)"
+                    f"Field (G), X (V){', Y (V)' if p14 else ''}"
                 )
                 
                 #conn.send(('Open', ''))

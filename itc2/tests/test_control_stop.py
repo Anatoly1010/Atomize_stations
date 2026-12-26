@@ -26,7 +26,7 @@ def test_preflight_completion(monkeypatch, name, action, experiment):
         button_start=Mock(), button_start_exp=Mock(), button_update=Mock(),
         run_main_experiment=Mock(), run_experiment=Mock(), stop_rep_countdown=Mock(),
         start_rep_countdown=Mock(), message=Mock(), button_blue=Mock(),
-        clear_track=Mock(), _track_available=Mock(return_value=False), button_track=Mock(),
+        clear_track=Mock(), _track_available=Mock(return_value=False), button_track=Mock(), calibrating=Mock(return_value=False),
     )
     setattr(window, 'digitizer_process' if phasing else 'exp_process', process)
     setattr(window, 'parent_conn_dig' if phasing else 'parent_conn', conn)
