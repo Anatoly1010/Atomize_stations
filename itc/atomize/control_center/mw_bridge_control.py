@@ -29,7 +29,11 @@ class MainWindow(QMainWindow):
         """
         super(MainWindow, self).__init__(*args, **kwargs)
         
-        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) # SOCK_DGRAM is UDP
+        if os.environ.get('ATOMIZE_SIMULATOR'):
+            from atomize.simulator.bridge import BridgeSocket
+            self.sock = BridgeSocket()
+        else:
+            self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) # SOCK_DGRAM is UDP
         # The bridge talks UDP, so a powered-off bridge simply never replies and a
         # bare recvfrom() blocks forever -- which froze the whole control center on
         # launch (initialize() runs in __init__). A timeout turns that infinite
