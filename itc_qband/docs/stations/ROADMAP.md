@@ -148,6 +148,15 @@ reinstalled, a local edit stops the update); the GitHub path failed cleanly beca
 and is untried online. Push to GitHub before an online `atom-pull`. The old `~/.bashrc` is in
 `~/sources/backup_2026_11_18/bashrc`. `atom` on this PC is not Atomize (`fsc at`).
 
+Field controller, 2026-12-28: `itc2/` ships the PID set of the controller SN001 (new firmware, autotune at
+3480 G): `pid_fast` and `pid_accurate` = `3060, 1.41, 0, 80` in `ITC_FC_config.ini`, read by `magnet_fast()`
+and `magnet_accurate()`. The set measured on the ITC2 magnet before, 1000 / 0.6 / 0.08 / 10, stays the
+default of `magnet_accurate()` in the core.
+
+- [ ] On the PC: `atom-pull`, then add `max_field = 9000` and the two `pid_` lines under `[SPECIFIC]` in
+  `~/.config/atomize-itc2/device_config/ITC_FC_config.ini` (an existing copy is not overwritten).
+- [ ] Check that `magnet_status()` shows `sn` 1 and `fault` 0, then try a large field step on the magnet.
+
 ## Data treatment tools: `Atomize_treatment` (2026-11-18)
 
 The seven shared tools (`data_treatment`, `data_treatment_2d`, `deer_analysis`, `header_view`,
