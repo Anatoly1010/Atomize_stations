@@ -157,7 +157,8 @@ the field window use the gains stored in the controller, for SN001 the same set.
 - [ ] On the PC: `atom-pull`, then add `max_field = 9000` and the two `pid_` lines under `[SPECIFIC]` in
   `~/.config/atomize-itc2/device_config/ITC_FC_config.ini` (an existing copy is not overwritten).
 - [ ] Check that `magnet_status()` shows `sn` 1 and `fault` 0, then try a large field step on the magnet.
-- [ ] Check the NMR field calibration in `cw_control.py` (2026-08, before the new firmware).
+- [x] NMR field calibration in `cw_control.py` measured again on 2026-12-29 (new firmware, NMR probe centred, temperature stabilisation of the
+  controller on: it has to be on and settled, it moves the field by about 2 G). The true field is 0.4 % lower than in 2026-08; the reason is not known.
 
 ## Data treatment tools: `Atomize_treatment` (2026-11-18)
 

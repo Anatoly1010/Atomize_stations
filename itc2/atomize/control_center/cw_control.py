@@ -24,8 +24,8 @@ from atomize.general_modules.gui_style import CHECKBOX_STYLE
 REP_PLOT_MIN = 5
 # BDPA calibration 2026-11-03: wait per point in time constants
 TC_WAIT = 5
-# NMR gaussmeter 2026-08, (ITC setpoint, true field) in G; a quadratic through them maps true field to setpoint
-FIELD_NMR = ((1500, 1485.5993), (3500, 3466.7332), (4500, 4456.1467))
+# NMR gaussmeter 2026-12-29, controller temperature stabilisation on, field going up: (ITC setpoint, true field) in G
+FIELD_NMR = ((1500, 1479.924), (2000, 1973.202), (2500, 2466.451), (3000, 2959.578), (3500, 3452.747), (4000, 3945.708), (4500, 4438.296))
 FIELD_C2, FIELD_C1, FIELD_C0 = np.polyfit(*zip(*FIELD_NMR), 2)
 
 
@@ -1209,7 +1209,7 @@ class Worker():
                     f"{'Modulation Calibration:':<{w}} {mod_cal}\n"
                     f"{'Resonator:':<{w}} {resonator}\n"
                     f"{'Lock In Phase:':<{w}} {phase} deg\n"
-                    f"{'Field Calibration:':<{w}} {f'NMR 2026-08, ITC vs true G {FIELD_NMR}' if p12 else 'off, ITC setpoint'}\n"
+                    f"{'Field Calibration:':<{w}} {f'NMR 2026-12, ITC vs true G {FIELD_NMR}' if p12 else 'off, ITC setpoint'}\n"
                 )
 
                 if rep_active == 1:
@@ -1469,7 +1469,7 @@ class Worker():
                     f"{'Modulation Calibration:':<{w}} {mod_cal}\n"
                     f"{'Resonator:':<{w}} {resonator}\n"
                     f"{'Lock In Phase:':<{w}} {phase} deg\n"
-                    f"{'Field Calibration:':<{w}} {f'NMR 2026-08, ITC vs true G {FIELD_NMR}' if p12 else 'off, ITC setpoint'}\n"
+                    f"{'Field Calibration:':<{w}} {f'NMR 2026-12, ITC vs true G {FIELD_NMR}' if p12 else 'off, ITC setpoint'}\n"
                     f"{'-'*50}\n"
                     f"Field (G), X (V){', Y (V)' if p14 else ''}"
                 )
