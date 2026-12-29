@@ -154,7 +154,7 @@ and `magnet_accurate()`. The set measured on the ITC2 magnet before, 1000 / 0.6 
 default of `magnet_accurate()` in the core. No window of `itc2/` calls these two functions: CW, TR and
 the field window use the gains stored in the controller, for SN001 the same set.
 
-- [ ] On the PC: `atom-pull`, then add `max_field = 9000` and the two `pid_` lines under `[SPECIFIC]` in
+- [x] (2026-12-29) On the PC: `atom-pull`, then add `max_field = 9000` and the two `pid_` lines under `[SPECIFIC]` in
   `~/.config/atomize-itc2/device_config/ITC_FC_config.ini` (an existing copy is not overwritten).
 - [ ] Check that `magnet_status()` shows `sn` 1 and `fault` 0, then try a large field step on the magnet.
 - [x] NMR field calibration in `cw_control.py` measured again on 2026-12-29 (new firmware, NMR probe centred, temperature stabilisation of the
