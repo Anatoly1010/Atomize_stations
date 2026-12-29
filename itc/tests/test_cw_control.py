@@ -265,3 +265,17 @@ def test_series_keeps_the_settings_of_its_first_run(window, monkeypatch):
     window.start()
     window.timer.stop()
     assert started == [(('A', 0.5, 10.0), 1)] * 3 + [(('Б 2', None, -20.5), 0)]
+
+
+def test_field_is_back_at_the_start_before_the_save_dialog(bench, tmp_path):
+    fields = []
+
+    class Dialog(Connection):
+        def recv(self):
+            fields.append(bench.field)
+            return super().recv()
+
+    connection = Dialog(tmp_path / 'run.csv')
+    cw_control.Worker().exp_on(connection, 'curve', 'CW', FIELD[-1], FIELD[0], 1.0, 2.0, 1, '10 ms', '50 mV', 0, p12=0)
+    assert not [text for kind, text in connection.sent if kind == 'Error']
+    assert fields == [FIELD[0]]

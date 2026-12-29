@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import importlib
 import os
 import threading
+import time
 
 _KEY_SEP = ':  '
 _DEFAULTS = {'Field': '0', 'Lock': 'Off', 'Source': ''}
@@ -104,3 +106,25 @@ def acquire_lock(source):
 
 def release_lock():
     clear_lock()
+
+
+def zero_field(device, source, message):
+    """
+    Set the magnet to 0 G in steps of 10 G before the window source closes,
+    unless another program uses the field. device is the module of the magnet.
+    """
+    if is_locked() and lock_source() != source:
+        message('The field is used by another program and is left as it is')
+        return
+
+    try:
+        magnet = getattr(importlib.import_module(f'atomize.device_modules.{device}'), device)()
+        field = current_field() - 10
+        while field > 0:
+            magnet.magnet_field(round(field, 3))
+            time.sleep(0.015)
+            field = field - 10
+        magnet.magnet_field(0)
+    # the drivers call sys.exit() when there is no connection
+    except (Exception, SystemExit) as e:
+        message(f'The field is not set to 0 G: {e}')

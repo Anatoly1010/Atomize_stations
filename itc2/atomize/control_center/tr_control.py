@@ -483,6 +483,7 @@ class MainWindow(QMainWindow):
             self.parent_conn.send( 'exit' )
             self.monitor_timer.start(200)
         except AttributeError:
+            field_param.zero_field('ITC_FC', 'tr_control', self.message)
             sys.exit()
             #self.message('Experimental script is not running')
 
@@ -509,6 +510,7 @@ class MainWindow(QMainWindow):
         temp_param.clear_lock()
 
         if self.exit_clicked == 1:
+            field_param.zero_field('ITC_FC', 'tr_control', self.message)
             sys.exit()
 
     def stop(self):

@@ -615,6 +615,7 @@ class MainWindow(QMainWindow):
             self.parent_conn.send( 'exit' )
             self.monitor_timer.start(200)
         except (AttributeError, BrokenPipeError, OSError):
+            field_param.zero_field('BH_15', 'cw_control', self.message)
             sys.exit()
             #self.message('Experimental script is not running')
 
@@ -702,6 +703,7 @@ class MainWindow(QMainWindow):
         temp_param.clear_lock()
 
         if self.exit_clicked == 1:
+            field_param.zero_field('BH_15', 'cw_control', self.message)
             sys.exit()
 
     def stop(self):
@@ -1226,6 +1228,12 @@ class Worker():
             if self.command == 'exit':
                 #general.message(f'Script {p2} finished')
                 sr860.lock_in_sensitivity( '1 V' )
+
+                while field > START_FIELD:
+                    field = set_field( field - initialization_step )
+                    field = field - initialization_step
+                set_field( START_FIELD )
+
                 now = datetime.datetime.now().strftime("%d-%m-%Y %H-%M-%S")
                 w = 30
 
@@ -1305,11 +1313,6 @@ class Worker():
                             text = 'Repetition: ' + str(rep_index + 1) )
                 else:
                     file_handler.save_data(file_data, np.c_[x_axis, data], header = header, mode = 'w')
-
-                while field > START_FIELD:
-                    field = set_field( field - initialization_step )
-                    field = field - initialization_step 
-                set_field( START_FIELD )
 
                 conn.send( ('', f'Script {p2} finished') )
                 general.wait('200 ms')
@@ -1510,6 +1513,12 @@ class Worker():
             if self.command == 'exit':
                 #general.message(f'Script {p2} finished')
                 sr860.lock_in_sensitivity( '1 V' )
+
+                while field > START_FIELD:
+                    field = set_field( field - initialization_step )
+                    field = field - initialization_step
+                set_field( START_FIELD )
+
                 now = datetime.datetime.now().strftime("%d-%m-%Y %H-%M-%S")
                 w = 30
 
@@ -1549,11 +1558,6 @@ class Worker():
                 #    general.wait('200 ms')
 
                 #file_handler.save_data(file_data, np.c_[x_axis, data], header = header, mode = 'w')
-
-                while field > START_FIELD:
-                    field = set_field( field - initialization_step )
-                    field = field - initialization_step 
-                set_field( START_FIELD )
 
                 conn.send( ('test', f'Script {p2} finished') )
                 conn.close()
